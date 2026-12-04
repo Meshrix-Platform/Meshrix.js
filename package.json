@@ -622,6 +622,7 @@
     "@meshrix/protocols": "0.4.2",
     "@meshrix/server-runtime": "0.4.2",
     "@meshrix/ui-console": "0.4.2",
+    "ajv": "^8.20.0",
     "better-sqlite3": "^12.9.0",
     "element-plus": "^2.13.7",
     "es-module-lexer": "^2.3.1",

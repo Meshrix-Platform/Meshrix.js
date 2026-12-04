@@ -45,6 +45,8 @@ export const MCP_JSONRPC_METHOD_NOT_FOUND: any = -32601;
 export const MCP_JSONRPC_INVALID_REQUEST: any = -32600;
 export const MCP_ERROR_HEADER_MISMATCH: any = -32020;
 export const MCP_ERROR_UNSUPPORTED_PROTOCOL_VERSION: any = -32022;
+export const STANDARD_MCP_VERSIONS = Object.freeze(["2025-11-25", "2025-06-18", "2025-03-26"]);
+export const MCP_HTTP_VERSIONS = Object.freeze([MCP_PROTOCOL_VERSION, ...STANDARD_MCP_VERSIONS]);
 
 export const MCP_NOTIFICATION_CAPABILITY_METHODS: any = Object.freeze({
   toolsListChanged: "notifications/tools/list_changed",
@@ -159,14 +161,14 @@ function protocolError(id?: any, httpStatus?: any, code?: any, message?: any, da
   };
 }
 
-export function mcpUnsupportedVersionError(id?: any, requested: any = "") : any {
+export function mcpUnsupportedVersionError(id?: any, requested: any = "", supported: readonly string[] = [MCP_PROTOCOL_VERSION]) : any {
   return protocolError(
     id,
     400,
     MCP_ERROR_UNSUPPORTED_PROTOCOL_VERSION,
     "Unsupported MCP protocol version.",
     {
-      supported: [MCP_PROTOCOL_VERSION],
+      supported,
       requested: String(requested || "")
     }
   );
@@ -311,7 +313,7 @@ export function evaluateMcpProtocolContract({
   }
 
   if (bodyVersion !== MCP_PROTOCOL_VERSION) {
-    return mcpUnsupportedVersionError(message?.id, bodyVersion);
+    return mcpUnsupportedVersionError(message?.id, bodyVersion, transport === "streamable-http" ? MCP_HTTP_VERSIONS : undefined);
   }
 
   return {
@@ -415,11 +417,12 @@ export function stampMcpSubscriptionMetadata(payload?: any, subscriptionId?: any
   };
 }
 
-export function mcpInitializeCapabilities() : any {
+export function mcpInitializeCapabilities(events = false) : any {
   return {
     tools: {
       listChanged: true
-    }
+    },
+    ...(events ? { events: {} } : {})
   };
 }
 

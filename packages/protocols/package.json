@@ -130,6 +130,11 @@
       "types": "./dist/mcp/modern-downstream/discovery.d.ts",
       "default": "./dist/mcp/modern-downstream/discovery.js"
     },
+    "./mcp/modern-downstream/events": {
+      "source": "./mcp/modern-downstream/events.ts",
+      "types": "./dist/mcp/modern-downstream/events.d.ts",
+      "default": "./dist/mcp/modern-downstream/events.js"
+    },
     "./mcp/modern-downstream/protocol": {
       "source": "./mcp/modern-downstream/protocol.ts",
       "types": "./dist/mcp/modern-downstream/protocol.d.ts",
@@ -197,6 +202,9 @@
     "url": "https://github.com/Meshrix-Platform/Meshrix.js/issues"
   },
   "private": true,
+  "dependencies": {
+    "ajv": "^8.20.0"
+  },
   "peerDependencies": {
     "@meshrix/client-adapter-kit": "0.4.2",
     "@meshrix/contracts": "0.4.2",

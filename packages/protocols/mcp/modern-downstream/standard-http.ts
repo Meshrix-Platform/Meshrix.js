@@ -3,10 +3,12 @@ import type { AuthenticatedContext } from "@meshrix/contracts/gateway";
 import type { ModernDownstreamRequest, ModernDownstreamResponse } from "./index.ts";
 import { registerMcpGrantSession } from "../notifications.ts";
 import { MCP_PROTOCOL_VERSION } from "../adapter/http-mcp-adapter-constants.ts";
+import { isMcpEventMethod } from "./events.ts";
+import { mcpInitializeCapabilities, STANDARD_MCP_VERSIONS } from "./protocol.ts";
 
 // This tools profile follows the initialize / initialized Streamable HTTP lifecycle.
 // The published stateless modern profile keeps its own validation and wire format.
-export const STANDARD_MCP_VERSIONS: readonly string[] = Object.freeze(["2025-11-25", "2025-06-18", "2025-03-26"]);
+export { STANDARD_MCP_VERSIONS } from "./protocol.ts";
 const METHODS = new Set(["ping", "tools/list", "tools/call"]);
 
 type RequestId = string | number;
@@ -26,6 +28,7 @@ export interface StandardHttpOptions {
   readonly subscribe: (request: ModernDownstreamRequest, context: AuthenticatedContext, onAuthorizationLost: () => void) => Reply;
   readonly grantId: (context: AuthenticatedContext) => string;
   readonly serverInfo: Readonly<Record<string, unknown>>;
+  readonly events?: boolean;
   readonly maxSessions?: number;
   readonly maxRequestsPerSession?: number;
 }
@@ -157,7 +160,7 @@ export class StandardHttpSessions {
         const created: Session = { id: randomUUID(), version: negotiated, owner: owner(authenticated), initialized: false, requests: new Map(), unregister: () => {} };
         this.#sessions.set(created.id, created);
         created.unregister = registerMcpGrantSession(this.#options.grantId(authenticated), () => this.#remove(created));
-        return json(200, { jsonrpc: "2.0", id, result: { protocolVersion: negotiated, capabilities: { tools: { listChanged: true } }, serverInfo: this.#options.serverInfo } }, { "Mcp-Session-Id": created.id });
+        return json(200, { jsonrpc: "2.0", id, result: { protocolVersion: negotiated, capabilities: mcpInitializeCapabilities(this.#options.events), serverInfo: this.#options.serverInfo } }, { "Mcp-Session-Id": created.id });
       }
       if (!session || this.#sessions.get(session.id) !== session || session.owner !== owner(authenticated)) return error(404, id, -32000, "MCP session not found.");
       if (method === "DELETE") { this.#remove(session); return json(200); }
@@ -175,7 +178,7 @@ export class StandardHttpSessions {
         session.streamClose = close;
         return { ...result, notificationProfile: "standard", subscriptionContext: authenticated, close };
       }
-      if (!METHODS.has(message.method)) return error(200, id, -32601, "Method not found.");
+      if (!METHODS.has(message.method) && !(this.#options.events && isMcpEventMethod(message.method))) return error(200, id, -32601, "Method not found.");
       if (message.method === "tools/call" && (typeof params.name !== "string" || !params.name || params.arguments !== undefined && !record(params.arguments))) return error(200, id, -32602, "Invalid tool call parameters.");
       if (message.method === "tools/list" && params.cursor !== undefined && typeof params.cursor !== "string") return error(200, id, -32602, "Invalid catalog cursor.");
       if (controller?.signal.aborted) return error(200, id, -32000, "MCP request was cancelled.");

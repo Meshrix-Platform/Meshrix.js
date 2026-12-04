@@ -15,6 +15,7 @@
     "@meshrix/foundation": "0.4.2",
     "@meshrix/kernel": "0.4.2",
     "@meshrix/protocols": "0.4.2",
+    "ajv": "^8.20.0",
     "re2js": "^2.8.6",
     "undici": "^8.11.2"
   },

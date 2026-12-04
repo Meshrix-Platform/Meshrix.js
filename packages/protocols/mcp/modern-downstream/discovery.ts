@@ -391,15 +391,15 @@ export function mcpHandshake({ request = null, requestBody, listenUrl = "", disc
   };
 }
 
-export function mcpDiscoverResult({ listenUrl = "", discoveryState = null, serverInfo = { name: "Meshrix.js", version: MCP_SERVER_VERSION } }: Record<string, any> = {}) : any {
+export function mcpDiscoverResult({ listenUrl = "", discoveryState = null, serverInfo = { name: "Meshrix.js", version: MCP_SERVER_VERSION }, supportedVersions = [MCP_PROTOCOL_VERSION], events = false }: Record<string, any> = {}) : any {
   const runtime: any = mcpRuntimeMetadata({ listenUrl, discoveryState });
   const cache: any = mcpCacheFields({
     ttlMs: MCP_DISCOVER_CACHE_TTL_MS,
     cacheScope: MCP_CACHE_SCOPE_PUBLIC
   });
   return mcpCompleteResult({
-    supportedVersions: [MCP_PROTOCOL_VERSION],
-    capabilities: mcpInitializeCapabilities(),
+    supportedVersions,
+    capabilities: mcpInitializeCapabilities(events),
     instructions: runtime.capabilitiesSummary,
     ttlMs: cache.ttlMs,
     cacheScope: cache.cacheScope,

@@ -2,6 +2,7 @@ import type { AuthenticatedContext, CatalogDescriptor, Gateway, GatewayOutcome, 
 import { GATEWAY_PUBLIC_FAILURES } from "@meshrix/contracts/gateway";
 import {
   MCP_DISCOVER_METHOD,
+  MCP_HTTP_VERSIONS,
   MCP_SUBSCRIBE_METHOD,
   evaluateMcpProtocolContract,
   isUnauthenticatedMcpMethod,
@@ -21,6 +22,9 @@ import {
 import { mcpDiscoverResult } from "./discovery.ts";
 import { mcpVersionInfo } from "./discovery.ts";
 import { mcpEnvelopePublic } from "./response.ts";
+import { CallbackEndpointError, isMcpEventMethod, McpEventAccessError, McpEventParamsError, type McpEvents } from "./events.ts";
+
+export * from "./events.ts";
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -103,6 +107,7 @@ export interface ModernDownstreamResponse {
 
 export interface ModernDownstreamAdapterOptions {
   readonly gateway: Gateway;
+  readonly events?: McpEvents;
   readonly authenticate?: (request: ModernDownstreamRequest) => AuthenticatedContext | Promise<AuthenticatedContext | undefined> | undefined;
   readonly serverInfo?: Readonly<Record<string, unknown>>;
   readonly subscriptionByteBudget?: number;
@@ -306,6 +311,7 @@ export class ModernDownstreamAdapter {
   readonly #subscriptionByteBudget: number;
   readonly #resultMeta?: ModernDownstreamAdapterOptions["resultMeta"];
   readonly #standard: StandardHttpSessions;
+  readonly #events?: McpEvents;
   readonly #notificationPorts = new Map<string, { users: number; unregister: () => void }>();
 
   constructor(options: ModernDownstreamAdapterOptions) {
@@ -314,12 +320,14 @@ export class ModernDownstreamAdapter {
     this.#serverInfo = Object.freeze({ name: "meshrix-gateway", version: "0.1.0-alpha.1", ...(options.serverInfo ?? {}) });
     this.#subscriptionByteBudget = Math.max(1, Math.floor(options.subscriptionByteBudget ?? 1024 * 1024));
     this.#resultMeta = options.resultMeta;
+    this.#events = options.events;
     this.#standard = new StandardHttpSessions({
       authenticate: (request, id) => this.#authorize(request, id),
       dispatch: (request, context) => this.#dispatch(request, context),
       subscribe: (request, context, onAuthorizationLost) => this.#subscriptionResponse(request, context, null, { notifications: { toolsListChanged: true } }, onAuthorizationLost),
       grantId: subscriptionGrantId,
       serverInfo: this.#serverInfo,
+      events: this.#events !== undefined,
       maxSessions: options.standardSessionLimit,
       maxRequestsPerSession: options.standardRequestsPerSession
     });
@@ -513,14 +521,16 @@ export class ModernDownstreamAdapter {
       // Streamable HTTP acknowledges the empty response; stdio writes no frame.
       return Object.freeze({ status: 202, headers: Object.freeze({}) });
     }
-    if (!SUPPORTED_MODERN_METHODS.has(method)) {
+    if (!SUPPORTED_MODERN_METHODS.has(method) && !(this.#events && isMcpEventMethod(method))) {
       const unsupported = mcpMethodNotFoundError(id);
       return json(unsupported.httpStatus, unsupported.body);
     }
     // `server/discover` and `ping` are the unauthenticated handshake methods: a client
     // reads the discovery document before it holds a token.
     if (isUnauthenticatedMcpMethod(method)) {
-       return json(200, { jsonrpc: "2.0", id, result: method === MCP_DISCOVER_METHOD ? mcpDiscoverResult({ serverInfo: this.#serverInfo }) : { resultType: "complete" } });
+      return json(200, { jsonrpc: "2.0", id, result: method === MCP_DISCOVER_METHOD
+        ? mcpDiscoverResult({ serverInfo: this.#serverInfo, events: this.#events !== undefined, ...(transport === "streamable-http" ? { supportedVersions: MCP_HTTP_VERSIONS } : {}) })
+        : { resultType: "complete" } });
     }
     const authorized = await this.#authorize(request, id);
     if ("status" in authorized) return authorized;
@@ -557,6 +567,16 @@ export class ModernDownstreamAdapter {
     const id = body.id;
     const method = String(body.method);
     const params = isPlainRecord(body.params) ? body.params : {};
+    if (this.#events && isMcpEventMethod(method)) {
+      try {
+        return json(200, { jsonrpc: "2.0", id, result: mcpCompleteResult(await this.#events.handle(method, context, body.params, request.signal)) });
+      } catch (error) {
+        if (error instanceof CallbackEndpointError) return json(200, rpcError(id, -32015, "CallbackEndpointError", { reason: error.reason }));
+        if (error instanceof McpEventParamsError) return json(200, rpcError(id, -32602, error.message));
+        if (error instanceof McpEventAccessError) return json(200, rpcError(id, -32003, "Event subscription is not authorized."));
+        return json(200, rpcError(id, -32603, "MCP event request could not be completed."));
+      }
+    }
     if (method === MCP_SUBSCRIBE_METHOD) return this.#subscriptionResponse(request, context, id, params);
     if (method === "tools/list" || method === "resources/list" || method === "resources/templates/list" || method === "prompts/list") {
       const kind = method === "tools/list" ? "tool" : method === "resources/list" ? "resource" : method === "resources/templates/list" ? "resource_template" : "prompt";

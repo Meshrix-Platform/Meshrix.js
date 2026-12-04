@@ -26,6 +26,29 @@ Adapters must not import server-runtime state, agents internals, or capabilities
 Unauthorized MCP operations stay hidden or denied through Operation Permission and tag-policy
 evaluation on those ports.
 
+## MCP Events
+
+Construct `McpEvents` from `@meshrix/protocols/mcp/modern-downstream/events`
+with an event provider and a durable `McpEventSubscriptionStore`, and pass
+it as `events` to `createModernDownstreamAdapter`. This opts the same
+authenticated MCP endpoint into webhook Events on MCP 2.0 and initialized
+Streamable HTTP. Without an Events handler the adapter does not advertise Events.
+
+The provider owns visibility, filter authorization, and matching incoming
+application events to subscriptions. For a matched event, call
+`events.deliver(subscriptionId, event)`; the handler rechecks expiration and
+current authorization before each attempt. Replayable sources own their
+durable cursors and acknowledgements and supply a replay checkpoint;
+non-replayable sources omit that hook and use `cursor: null`.
+
+The store must atomically update subscriptions, survive restarts, and protect
+callback URLs and signing keys at rest. Expiring subscriptions default to one
+day, with a one-minute minimum and a seven-day ceiling. Non-expiring grants
+require provider opt-in. Refreshes rotate keys with a five-minute overlap.
+The default Node webhook transport connects only to validated public addresses
+over HTTPS, preserves TLS hostname verification, and never follows redirects.
+If injecting a transport, it must enforce the same rules and honor cancellation.
+
 ## Verification
 
 ```bash

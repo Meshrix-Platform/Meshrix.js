@@ -1891,6 +1891,7 @@
       "triggerPaths": [
         ".github/workflows/ci.yml",
         ".github/workflows/release.yml",
+        "apps/mcp-gateway-installer/package.json",
         "packages/foundation/src/environment-compatibility/host-backends.ts",
         "packages/foundation/src/environment-compatibility/host-runtime.ts",
         "packages/foundation/src/module-system/mount-manager.ts",
@@ -2152,12 +2153,19 @@
       "owner": "platform",
       "package": "protocols",
       "level": "integration",
+      "triggerPaths": [
+        "packages/protocols/README.md",
+        "packages/protocols/mcp/modern-downstream",
+        "packages/protocols/package.json",
+        "tests/vitest/gateway/modern-downstream"
+      ],
       "command": "npm",
       "args": [
         "run",
         "vitest",
         "--",
         "tests/vitest/gateway/modern-downstream/cancellation.test.ts",
+        "tests/vitest/gateway/modern-downstream/events.test.ts",
         "tests/vitest/gateway/modern-downstream/standard-http.test.ts",
         "tests/vitest/gateway/modern-downstream/modern-downstream.test.ts",
         "tests/vitest/server/outbound-egress-policy.test.ts",
