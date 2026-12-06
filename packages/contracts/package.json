@@ -170,6 +170,11 @@
       "source": "./src/upstream-service-publishing.ts",
       "types": "./dist/upstream-service-publishing.d.ts",
       "default": "./dist/upstream-service-publishing.js"
+    },
+    "./presence-confirmation": {
+      "source": "./src/presence-confirmation.ts",
+      "types": "./dist/presence-confirmation.d.ts",
+      "default": "./dist/presence-confirmation.js"
     }
   },
   "files": [

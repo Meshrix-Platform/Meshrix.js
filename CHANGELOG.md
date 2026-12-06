@@ -4,6 +4,13 @@ All notable changes to Meshrix.js are recorded here.
 
 ## Unreleased
 
+- Added the protocol-neutral Dual-Channel Presence Confirmation contract in
+  `@meshrix/contracts/presence-confirmation`: closed request validation,
+  bounded TTLs, deterministic canonical signature bytes, and fail-closed P-256
+  receipt verification for implementations that race local device approval
+  with a hardware-signed mobile decision.
+- Documented the managed-endpoint, MCP Events, and hosted/self-hosted presence
+  confirmation integration boundaries added for the next release line.
 - Renamed the embeddable gateway engine library from `@meshrix/gateway` to
   `@meshrix/kernel` (`packages/gateway` → `packages/kernel`); all internal
   consumers, registries, and documentation updated. The previously published
