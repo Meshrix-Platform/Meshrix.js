@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
@@ -37,7 +37,7 @@ async function waitForFile(path: string, timeoutMs = 5_000, owner?: ChildProcess
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
   }
-  throw new Error("The controlled stdio upstream did not write its marker.");
+  throw new Error(`The stdio fixture did not write its ${basename(path)} marker.`);
 }
 
 async function waitForChildExit(child: ChildProcess, timeoutMs: number, message: string): Promise<void> {
@@ -291,7 +291,11 @@ process.on('SIGTERM', () => { publishFile('.closed', 'closed'); process.exit(0);
 `);
       await writeFile(config, JSON.stringify({ profile: "local", services: [{ serviceId: "large-stdio", transport: "stdio", command: process.execPath, args: [script, marker], toolRisk: { synthetic: "read" } }] }));
       const installed = process.env.MESHRIX_TEST_INSTALLED_GATEWAY_ENTRY;
-      child = spawn(process.execPath, [...(installed ? [] : ["--conditions=source"]), installed ?? join(repo, "apps/mcp-gateway-installer/src/cli.ts"), "serve", "--transport", "stdio", "--config", config], {
+      // Cancellation calls process.exit(), skipping beforeExit. Observe it synchronously
+      // without draining stdout or charging native teardown to the cancellation deadline.
+      const exitMarker = join(directory, "cli.exiting");
+      const observer = `import { writeFileSync } from "node:fs"; process.once("exit", () => writeFileSync(${JSON.stringify(exitMarker)}, ""));`;
+      child = spawn(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(observer)}`, ...(installed ? [] : ["--conditions=source"]), installed ?? join(repo, "apps/mcp-gateway-installer/src/cli.ts"), "serve", "--transport", "stdio", "--config", config], {
         cwd: installed ? dirname(installed) : repo, stdio: ["pipe", "pipe", "pipe"]
       });
       children.push(child);
@@ -302,7 +306,8 @@ process.on('SIGTERM', () => { publishFile('.closed', 'closed'); process.exit(0);
 
       child.kill("SIGTERM");
       expect(await waitForFile(`${marker}.closed`, 1_500)).toBe("closed");
-      await waitForChildExit(child, 1_500, `CLI did not exit after stdout cancellation (exitCode=${child.exitCode}, signalCode=${child.signalCode}).`);
+      await waitForFile(exitMarker, 1_500);
+      await waitForChildExit(child, 5_000, "CLI did not exit after stdout cancellation.");
       expect(child.exitCode).toBe(0);
     } finally {
       try { if (child && child.exitCode === null && child.signalCode === null) await stopTestChild(child); }

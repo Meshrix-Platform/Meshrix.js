@@ -65,10 +65,16 @@ protocolOperation({
     path: "/api/workspace/proposals/create",
     scopes: ["workspace:write"],
     risk: "safe_write",
-    inputSchema: schema(["workspaceId", "title"], {
+    inputSchema: schema(["workspaceId"], {
       workspaceId: { type: "string" },
       runId: { type: "string" },
       title: { type: "string" },
+      targetPath: { type: "string" },
+      path: { type: "string" },
+      expectedSha256: { type: ["string", "null"] },
+      content: { type: "string" },
+      patch: { type: "string" },
+      hunks: { type: "array" },
       summary: { type: "string" },
       proposal: { type: "object" },
       evidenceRefs: { type: "array" }

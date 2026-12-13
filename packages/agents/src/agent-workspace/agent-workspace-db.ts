@@ -310,9 +310,10 @@ export function ensureAgentWorkspaceSchema(db: Database.Database): void {
 
 export function prepareAgentWorkspaceStatements(db: Database.Database): Record<string, Database.Statement> {
   const insertWorkspaceStmt = db.prepare(`
-    INSERT OR REPLACE INTO aw_workspaces (
-      workspace_id, title, objective, status, owner_user_id, metadata_json, created_at, updated_at, fs_path
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO aw_workspaces (
+      workspace_id, title, objective, status, owner_user_id, metadata_json, created_at, updated_at, fs_path, parent_workspace_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(workspace_id) DO NOTHING
   `);
   const selectWorkspaceStmt = db.prepare("SELECT * FROM aw_workspaces WHERE workspace_id = ?");
   const listWorkspacesStmt = db.prepare("SELECT * FROM aw_workspaces ORDER BY updated_at DESC LIMIT ?");
@@ -342,14 +343,15 @@ export function prepareAgentWorkspaceStatements(db: Database.Database): Record<s
       created_at = excluded.created_at
   `);
   const deleteLockStmt = db.prepare("DELETE FROM aw_locks WHERE lock_id = ?");
-  const deleteExpiredLocksStmt = db.prepare("DELETE FROM aw_locks WHERE expires_at <= ?");
+  const deleteExpiredLocksStmt = db.prepare(`DELETE FROM aw_locks WHERE expires_at <= ?
+    AND NOT EXISTS (SELECT 1 FROM aw_workspaces w WHERE w.workspace_id = aw_locks.workspace_id AND w.status = 'archived')`);
   const selectDuplicateStmt = db.prepare(`
     SELECT * FROM aw_submissions
     WHERE workspace_id = ? AND type = ? AND duplicate_key = ? AND status != 'rejected'
     LIMIT 1
   `);
   const insertSubmissionStmt = db.prepare(`
-    INSERT OR REPLACE INTO aw_submissions (
+    INSERT INTO aw_submissions (
       submission_id, workspace_id, run_id, agent_id, type, status, confidence, duplicate_key,
       payload_json, evidence_refs_json, gate_json, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -381,7 +383,7 @@ export function prepareAgentWorkspaceStatements(db: Database.Database): Record<s
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insertSessionStmt = db.prepare(`
-    INSERT OR REPLACE INTO aw_sessions (
+    INSERT INTO aw_sessions (
       session_id, workspace_id, title, objective, status, parent_session_id, forked_from_event_id,
       branch_index, lineage_json, context_json, metadata_json, created_by, created_at, updated_at,
       last_event_id, event_count, append_only

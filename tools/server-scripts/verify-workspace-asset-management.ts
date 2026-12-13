@@ -56,6 +56,10 @@ const allScopes: any[] = [
 
 const userDataPath: any = await fs.mkdtemp(path.join(os.tmpdir(), "meshrix-workspace-assets-"));
 const contributionRegistries: any = new Map<any, any>();
+let workspace: ReturnType<typeof createAgentWorkspace> | undefined;
+function workspaceFixture() {
+  return workspace ??= createAgentWorkspace({ userDataPath });
+}
 const operationProviders: Readonly<Record<string, any>> = Object.freeze({
   operationProofSubstrate: createOperationProofSubstrate({ userDataPath }),
   workspaceAssetRegistry: createWorkspaceAssetRegistry({ userDataPath }),
@@ -83,7 +87,7 @@ console.log("\n=== Workspace Asset Management ===\n");
 
 try {
   await test("operation proof substrate records idempotent started/completed entries", async () : Promise<any> => {
-    const ledger: any = createOperationProofSubstrate({ userDataPath });
+    const ledger = operationProviders.operationProofSubstrate;
     const first: any = await ledger.beginLifecycle({
       operationId: "workspace.file.upload",
       workspaceId: "ws-ledger",
@@ -117,7 +121,7 @@ try {
   });
 
   await test("asset registry records asset, revision, projection, receipt, and lineage", async () : Promise<any> => {
-    const registry: any = createWorkspaceAssetRegistry({ userDataPath });
+    const registry = operationProviders.workspaceAssetRegistry;
     const recorded: any = registry.recordAssetMutation({
       workspaceId: "  ws-registry  ",
       assetKind: "file",
@@ -240,7 +244,7 @@ try {
     assert.equal(policyWrites, 0);
     assert.equal(contributionProviderReads, 0);
 
-    const registry: any = createWorkspaceAssetRegistry({ userDataPath });
+    const registry = operationProviders.workspaceAssetRegistry;
     for (const input of [{}, { workspace: "legacy-workspace" }, { workspaceId: "" }, { workspaceId: 42 }]) {
       assert.throws(
         () : any => registry.recordAssetMutation(input),
@@ -357,7 +361,7 @@ try {
   });
 
   await test("direct workspace file upload appends workspaceAsset and writes proof/registry state", async () : Promise<any> => {
-    const agentWorkspace: any = createAgentWorkspace({ userDataPath });
+    const agentWorkspace = workspaceFixture();
     const created: any = agentWorkspace.createWorkspace({
       ownerUserId: "verify-workspace-asset-management",
       title: "Unified Asset Workspace"
@@ -385,11 +389,11 @@ try {
     assert.ok(response.payload.workspaceAsset?.assetRef);
     assert.ok(response.payload.workspaceAsset?.revisionRef);
     assert.ok(response.payload.workspaceAsset?.ledgerEventId);
-    const registry: any = createWorkspaceAssetRegistry({ userDataPath });
+    const registry = operationProviders.workspaceAssetRegistry;
     const asset: any = registry.getAsset({ assetRef: response.payload.workspaceAsset.assetRef });
     assert.equal(asset.assetRef, response.payload.workspaceAsset.assetRef);
     assert.equal(asset.canonicalState, "canonical");
-    const ledger: any = createOperationProofSubstrate({ userDataPath });
+    const ledger = operationProviders.operationProofSubstrate;
     const entry: any = await ledger.getReceipt(response.payload.workspaceAsset.ledgerEventId);
     assert.equal(entry.status, "succeeded");
     assert.match(entry.inputDigest, /^sha256:[a-f0-9]{64}$/u);
@@ -397,7 +401,7 @@ try {
   });
 
   await test("workspace.asset.submit uses orchestrator envelope and registry projection", async () : Promise<any> => {
-    const agentWorkspace: any = createAgentWorkspace({ userDataPath });
+    const agentWorkspace = workspaceFixture();
     const created: any = agentWorkspace.createWorkspace({
       ownerUserId: "verify-workspace-asset-management",
       title: "Workspace Asset Submit"
@@ -434,7 +438,7 @@ try {
   });
 
   await test("backfill registers existing workspace files without replaying side effects", async () : Promise<any> => {
-    const agentWorkspace: any = createAgentWorkspace({ userDataPath });
+    const agentWorkspace = workspaceFixture();
     const created: any = agentWorkspace.createWorkspace({
       ownerUserId: "verify-workspace-asset-management",
       title: "Backfill Workspace"
@@ -499,10 +503,18 @@ try {
     assert.equal(sideEffect, false, "downstream adapter must not run when ledger cannot start");
   });
 } finally {
-  for (const registry of contributionRegistries.values()) {
-    await registry?.close?.();
+  try {
+    const resources = [
+      ...contributionRegistries.values(), workspace, operationProviders.workspaceAssetRegistry,
+      operationProviders.operationProofSubstrate
+    ];
+    const results = await Promise.allSettled(resources.map(async (resource) => resource?.close?.()));
+    for (const result of results) {
+      if (result.status === "rejected") throw result.reason;
+    }
+  } finally {
+    await fs.rm(userDataPath, { recursive: true, force: true });
   }
-  await fs.rm(userDataPath, { recursive: true, force: true }).catch(() : any => {});
 }
 
 console.log(`\n=== ${passed} passed, ${failed} failed ===`);

@@ -1369,6 +1369,12 @@
       "risk": "read_only"
     },
     {
+      "id": "cap:api:agent_workspaces.archive",
+      "operationId": "agent_workspaces.archive",
+      "kind": "api",
+      "risk": "safe_write"
+    },
+    {
       "id": "cap:api:agent_workspaces.delete",
       "operationId": "agent_workspaces.delete",
       "kind": "api",
@@ -2881,6 +2887,12 @@
       "toolId": "meshrix.agentWorkspace.get",
       "kind": "tool",
       "risk": "read_only"
+    },
+    {
+      "id": "cap:tool:meshrix.agentWorkspace.archive:execute",
+      "toolId": "meshrix.agentWorkspace.archive",
+      "kind": "tool",
+      "risk": "safe_write"
     },
     {
       "id": "cap:tool:meshrix.agentWorkspace.delete:execute",

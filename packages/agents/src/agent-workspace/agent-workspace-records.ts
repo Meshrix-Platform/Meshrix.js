@@ -1,6 +1,11 @@
 import path from "node:path";
 import {
   AGENT_WORKSPACE_PROTOCOL_VERSION,
+  archivedWorkspaceFailure,
+  encodeDocument,
+  WORKSPACE_FILE_MAX_BYTES,
+  workspaceCreationDenied,
+  workspaceArchiveDenied,
   asArray,
   asObject,
   gateSubmission,
@@ -13,6 +18,9 @@ import {
   hydrateSubmission,
   hydrateWorkspace,
   projectWorkspace,
+  proposalPayload,
+  workspaceFailure,
+  stableJson,
   normalizeEvidenceRefs,
   normalizeText,
   nowIso,
@@ -54,6 +62,7 @@ interface SqlStatement<Row = DataRecord> {
 interface RecordsDatabase {
   readonly open: boolean;
   prepare<Row = DataRecord>(sql: string): SqlStatement<Row>;
+  transaction<Args extends unknown[], Result>(fn: (...args: Args) => Result): { immediate: (...args: Args) => Result };
   close(): void;
 }
 
@@ -65,6 +74,8 @@ interface WorkspaceAccess {
 interface RecordsDependencies {
   db: RecordsDatabase;
   rootPath: string;
+  validateWorkspaceParent(childId: string, parentId: string, input: DataRecord): ReturnType<typeof workspaceFailure> | null;
+  documentRevision(workspace: Workspace, target: string): string | null;
   insertWorkspaceStmt: SqlStatement;
   selectWorkspaceStmt: SqlStatement<WorkspaceRow>;
   listWorkspacesStmt: SqlStatement<WorkspaceRow>;
@@ -119,6 +130,8 @@ function requireRow<Row extends object>(
 export function createAgentWorkspaceRecordsApi({
   db,
   rootPath,
+  validateWorkspaceParent,
+  documentRevision,
   insertWorkspaceStmt,
   selectWorkspaceStmt,
   listWorkspacesStmt,
@@ -150,6 +163,16 @@ export function createAgentWorkspaceRecordsApi({
   ensurePrivateWorkspaceDirectory,
 }: RecordsDependencies) {
   let closed = false;
+  const selectStatus = db.prepare<{ status: string }>("SELECT status FROM aw_workspaces WHERE workspace_id = ?");
+  const selectDecisionOwner = db.prepare<{ workspace_id: string }>("SELECT workspace_id FROM aw_decisions WHERE decision_id = ?");
+  function recordDenied(workspaceId: unknown, existing?: { workspace_id: string }) {
+    const id = String(workspaceId || "");
+    if (selectStatus.get(id)?.status === "archived") return archivedWorkspaceFailure();
+    if (existing && existing.workspace_id !== id) {
+      return workspaceFailure(409, "workspace_record_conflict", "Record belongs to another workspace.");
+    }
+    return null;
+  }
   function listWorkspaces(input: DataRecord = {}) {
     const limit = Math.max(1, Math.min(Number(input.limit || 50), 500));
     const status = String(input.status || "").trim();
@@ -171,7 +194,7 @@ export function createAgentWorkspaceRecordsApi({
       protocolVersion: AGENT_WORKSPACE_PROTOCOL_VERSION,
       sharingMode: access.sharingMode,
       workspaces: workspaces.map((workspace) => ({
-        ...projectWorkspace(workspace),
+        ...projectWorkspace(workspace, (id) => canAccessWorkspaceId(id, input)),
         summary: includeSummary
           ? summaries.get(workspace.workspaceId)
           : undefined,
@@ -181,6 +204,12 @@ export function createAgentWorkspaceRecordsApi({
   }
 
   function createWorkspace(input: DataRecord = {}) {
+    const denied = workspaceCreationDenied(input);
+    if (denied) return { ...denied, workspace: null };
+    if (String(input.status) === "archived") {
+      const denied = workspaceArchiveDenied(asObject(input.metadata).layer, input, input);
+      if (denied) return { ...denied, workspace: null };
+    }
     const timestamp = nowIso();
     const workspaceId =
       String(input.workspaceId || "").trim() ||
@@ -191,6 +220,11 @@ export function createAgentWorkspaceRecordsApi({
         timestamp,
       );
     const workspaceFolderId = stableId("workspace-folder", workspaceId);
+    const parentId = String(input.parentWorkspaceId || "").trim();
+    if (parentId) {
+      const failure = validateWorkspaceParent(workspaceId, parentId, { ...input, metadata: undefined });
+      if (failure) return { ...failure, workspace: null };
+    }
     const fsPath = path.join(rootPath, "folders", workspaceFolderId);
     if (typeof ensurePrivateWorkspaceDirectory !== "function") {
       throw new TypeError(
@@ -232,7 +266,7 @@ export function createAgentWorkspaceRecordsApi({
       updatedAt: timestamp,
       fsPath,
     };
-    insertWorkspaceStmt.run(
+    const inserted = insertWorkspaceStmt.run(
       workspace.workspaceId,
       workspace.title,
       workspace.objective,
@@ -242,7 +276,11 @@ export function createAgentWorkspaceRecordsApi({
       workspace.createdAt,
       workspace.updatedAt,
       workspace.fsPath,
+      parentId || null,
     );
+    if (asObject(inserted).changes === 0) {
+      return { ...workspaceFailure(409, "workspace_exists", "Workspace already exists."), workspace: null };
+    }
     // Re-read from DB to capture new columns (profile, ownedSourceIds, etc.)
     const persisted =
       hydrateWorkspace(selectWorkspaceStmt.get(workspace.workspaceId)) ||
@@ -259,6 +297,8 @@ export function createAgentWorkspaceRecordsApi({
     const runId =
       String(input.runId || "").trim() ||
       stableId("run", input.workspaceId || "", input.runType || "", timestamp);
+    const denied = recordDenied(input.workspaceId, selectRunStmt.get(runId));
+    if (denied) return { ...denied, run: null };
     const run = {
       runId,
       workspaceId: String(input.workspaceId || ""),
@@ -303,10 +343,14 @@ export function createAgentWorkspaceRecordsApi({
     if (!current) {
       return null;
     }
+    const denied = recordDenied(current.workspaceId);
+    if (denied) return { ...denied, run: null };
     const timestamp = nowIso();
     const next = {
       ...current,
       ...patch,
+      runId: current.runId,
+      workspaceId: current.workspaceId,
       input: patch.input === undefined ? current.input : patch.input,
       steps: patch.steps === undefined ? current.steps : patch.steps,
       coverage:
@@ -348,7 +392,9 @@ export function createAgentWorkspaceRecordsApi({
     return hydrateRun(selectRunStmt.get(String(runId || "")));
   }
 
-  function savePrivateState(input: DataRecord = {}): PrivateState | null {
+  function savePrivateState(input: DataRecord = {}): PrivateState | null | ReturnType<typeof workspaceFailure> {
+    const denied = recordDenied(input.workspaceId);
+    if (denied) return denied;
     const timestamp = nowIso();
     const id = stableId(
       "private",
@@ -376,12 +422,42 @@ export function createAgentWorkspaceRecordsApi({
   }
 
   function submit(input: DataRecord = {}) {
-    const payload = asObject(input.payload) as DataRecord;
-    const type = String(input.type || payload.type || "").trim();
+    const workspace = hydrateWorkspace(selectWorkspaceStmt.get(String(input.workspaceId || "")));
+    if (!workspace || !canAccessWorkspace(workspace, input)) {
+      return { ...workspaceFailure(403, "workspace_unavailable", "Workspace is unavailable."), submission: null };
+    }
+    if (workspace.status === "archived") return { ...archivedWorkspaceFailure(), submission: null };
+    let payload = asObject(input.proposal ?? input.payload);
+    let type = String(input.type || payload.type || "").trim();
+    const proposal = type === "decisionProposal" || type === "canonicalChange" ||
+      input.targetPath !== undefined || (!type && (input.title || input.proposal || payload.title || input.path || payload.path || payload.targetPath));
+    if (proposal) {
+      try {
+        payload = proposalPayload(input, payload);
+      } catch (error) {
+        return { ...workspaceFailure(400, "invalid_proposal", (error as Error).message), submission: null };
+      }
+      if (typeof payload.content === "string") {
+        try {
+          encodeDocument(String(payload.targetPath ?? ""), payload.content, WORKSPACE_FILE_MAX_BYTES);
+        } catch (error) {
+          return { ...workspaceFailure(400, "invalid_content", (error as Error).message), submission: null };
+        }
+      }
+      if (payload.targetPath && payload.expectedSha256 === undefined) {
+        try {
+          payload.expectedSha256 = documentRevision(workspace, String(payload.targetPath));
+        } catch {
+          return { ...workspaceFailure(400, "invalid_proposal", "Cannot read the target revision."), submission: null };
+        }
+      }
+      if (payload.targetPath || asObject(workspace.metadata).layer === "project_rules") type = "canonicalChange";
+      else type ||= "decisionProposal";
+    }
     const evidenceRefs = normalizeEvidenceRefs(input.evidenceRefs, payload);
     const duplicateKey = stableHash(
       type,
-      submissionSummary(type, payload).toLowerCase(),
+      type === "canonicalChange" ? stableJson(payload) : submissionSummary(type, payload).toLowerCase(),
       evidenceRefs.join("|"),
     );
     const existingDuplicate = selectDuplicateStmt.get(
@@ -441,7 +517,7 @@ export function createAgentWorkspaceRecordsApi({
     };
   }
 
-  function resolveSubmission(input: DataRecord = {}) {
+  function resolveSubmission(input: DataRecord = {}, reviewedProposal?: Submission) {
     const submissionId = String(input.submissionId || "").trim();
     const current: Submission | null = hydrateSubmission(
       selectSubmissionStmt.get(submissionId),
@@ -456,6 +532,14 @@ export function createAgentWorkspaceRecordsApi({
       return null;
     }
     if (!canAccessWorkspaceId(current.workspaceId, input)) {
+      return null;
+    }
+    const denied = recordDenied(current.workspaceId);
+    if (denied) return { ...denied, submission: null };
+    if (reviewedProposal) {
+      if (current.submissionId !== reviewedProposal.submissionId || current.status !== reviewedProposal.status ||
+          current.updatedAt !== reviewedProposal.updatedAt || current.type !== reviewedProposal.type) return null;
+    } else if (current.type === "canonicalChange" || current.type === "decisionProposal") {
       return null;
     }
     const allowed = new Set([
@@ -479,6 +563,7 @@ export function createAgentWorkspaceRecordsApi({
     const timestamp = nowIso();
     const gate: DataRecord = {
       ...current.gate,
+      status,
       reviewedRequired: status === "needs_review",
       resolvedBy: String(
         input.reviewerId || input.agentId || input.clientId || "",
@@ -519,6 +604,8 @@ export function createAgentWorkspaceRecordsApi({
     const current = db
       .prepare<ArtifactRow>("SELECT * FROM aw_artifacts WHERE artifact_id = ?")
       .get(artifactId);
+    const denied = recordDenied(input.workspaceId, current);
+    if (denied) return { ...denied, artifact: null };
     const revision = current
       ? Number(current.revision || 1) + 1
       : Number(input.revision || 1);
@@ -538,7 +625,7 @@ export function createAgentWorkspaceRecordsApi({
       timestamp,
     );
     const run: Run | null = getRun(runId);
-    if (run) {
+    if (run && run.workspaceId === String(input.workspaceId || "")) {
       updateRun(runId, {
         artifactIds: uniqueStrings([...asArray(run.artifactIds), artifactId]),
       });
@@ -559,6 +646,11 @@ export function createAgentWorkspaceRecordsApi({
   }
 
   function updateArtifactsStatus(runId?: unknown, status?: unknown) {
+    const run = getRun(runId);
+    if (run && recordDenied(run.workspaceId)) return archivedWorkspaceFailure();
+    const frozen = db.prepare(`SELECT 1 FROM aw_artifacts a JOIN aw_workspaces w ON w.workspace_id = a.workspace_id
+      WHERE a.run_id = ? AND w.status = 'archived' LIMIT 1`).get(String(runId || ""));
+    if (frozen) return archivedWorkspaceFailure();
     const timestamp = nowIso();
     db.prepare(
       "UPDATE aw_artifacts SET status = ?, updated_at = ? WHERE run_id = ?",
@@ -577,6 +669,8 @@ export function createAgentWorkspaceRecordsApi({
         input.title || "",
         timestamp,
       );
+    const denied = recordDenied(input.workspaceId, selectIssueStmt.get(issueId));
+    if (denied) return { ...denied, issue: null };
     insertIssueStmt.run(
       issueId,
       String(input.workspaceId || ""),
@@ -622,6 +716,8 @@ export function createAgentWorkspaceRecordsApi({
     if (!canAccessWorkspaceId(current.workspaceId, input)) {
       return null;
     }
+    const denied = recordDenied(current.workspaceId);
+    if (denied) return { ...denied, issue: null };
     const rawStatus =
       String(input.status || input.action || "resolved").trim() || "resolved";
     const status =
@@ -668,6 +764,8 @@ export function createAgentWorkspaceRecordsApi({
         input.title || "",
         timestamp,
       );
+    const denied = recordDenied(input.workspaceId, selectDecisionOwner.get(decisionId));
+    if (denied) return { ...denied, decision: null };
     insertDecisionStmt.run(
       decisionId,
       String(input.workspaceId || ""),
@@ -730,6 +828,8 @@ export function createAgentWorkspaceRecordsApi({
         error: "missing_lock_fields",
       };
     }
+    const denied = recordDenied(workspaceId);
+    if (denied) return denied;
     const existing: WorkspaceLock | null = hydrateLock(
       selectTargetLockStmt.get(workspaceId, targetType, targetId),
     );
@@ -802,6 +902,8 @@ export function createAgentWorkspaceRecordsApi({
         error: "workspace_forbidden",
       };
     }
+    const denied = recordDenied(current.workspaceId);
+    if (denied) return denied;
     // M-7: remove force bypass from public API — ownerAgentId is always enforced here.
     // Privileged force-release is only available via adminReleaseLock().
     if (ownerAgentId && current.ownerAgentId !== ownerAgentId) {
@@ -950,7 +1052,7 @@ export function createAgentWorkspaceRecordsApi({
       : [];
     return {
       protocolVersion: AGENT_WORKSPACE_PROTOCOL_VERSION,
-      workspace: projectWorkspace(workspace),
+      workspace: projectWorkspace(workspace, (id) => canAccessWorkspaceId(id, options)),
       runs,
       submissions,
       artifacts,
@@ -990,6 +1092,8 @@ export function createAgentWorkspaceRecordsApi({
         released: false,
       };
     }
+    const denied = recordDenied(current.workspaceId);
+    if (denied) return denied;
     deleteLockStmt.run(current.lockId);
     updateWorkspaceTimeStmt.run(nowIso(), current.workspaceId);
     return {
@@ -1000,31 +1104,28 @@ export function createAgentWorkspaceRecordsApi({
     };
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // Workspace inheritance, profile & gateway-scope system
-  // ═══════════════════════════════════════════════════════════════════════════
-
+  // Keep the archive/identity checks and their writes in one SQLite writer transaction.
   return {
     listWorkspaces,
-    createWorkspace,
-    createRun,
-    updateRun,
+    createWorkspace: db.transaction(createWorkspace).immediate,
+    createRun: db.transaction(createRun).immediate,
+    updateRun: db.transaction(updateRun).immediate,
     getRun,
-    savePrivateState,
-    submit,
-    resolveSubmission,
-    createArtifact,
-    updateArtifactsStatus,
-    createIssue,
-    updateIssue,
-    createDecision,
+    savePrivateState: db.transaction(savePrivateState).immediate,
+    submit: db.transaction(submit).immediate,
+    resolveSubmission: db.transaction(resolveSubmission).immediate,
+    createArtifact: db.transaction(createArtifact).immediate,
+    updateArtifactsStatus: db.transaction(updateArtifactsStatus).immediate,
+    createIssue: db.transaction(createIssue).immediate,
+    updateIssue: db.transaction(updateIssue).immediate,
+    createDecision: db.transaction(createDecision).immediate,
     listRunArtifacts,
     cleanupExpiredLocks,
-    acquireLock,
-    releaseLock,
+    acquireLock: db.transaction(acquireLock).immediate,
+    releaseLock: db.transaction(releaseLock).immediate,
     listLocks,
     getWorkspace,
-    adminReleaseLock,
+    adminReleaseLock: db.transaction(adminReleaseLock).immediate,
     close,
   };
 }

@@ -8,6 +8,16 @@
   },
   "type": "module",
   "exports": {
+    ".": {
+      "source": "./src/agent-workspace/portable-cloud-workspace.ts",
+      "types": "./dist/agent-workspace/portable-cloud-workspace.d.ts",
+      "default": "./dist/agent-workspace/portable-cloud-workspace.js"
+    },
+    "./agent-workspace/portable-cloud-workspace": {
+      "source": "./src/agent-workspace/portable-cloud-workspace.ts",
+      "types": "./dist/agent-workspace/portable-cloud-workspace.d.ts",
+      "default": "./dist/agent-workspace/portable-cloud-workspace.js"
+    },
     "./agent-memory/index": {
       "source": "./src/agent-memory/index.ts",
       "types": "./dist/agent-memory/index.d.ts",

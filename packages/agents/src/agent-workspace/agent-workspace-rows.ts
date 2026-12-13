@@ -111,11 +111,19 @@ export function hydrateWorkspace(row?: WorkspaceRow | null) {
  * Physical custody paths are an adapter concern and must never cross the
  * workspace API boundary.
  */
-export function projectWorkspace<T extends { fsPath?: string }>(workspace?: T | null): Omit<T, "fsPath"> | null {
+export function projectWorkspace<T extends { fsPath?: string; parentWorkspaceId?: string | null; accessibleWorkspaceIds?: unknown }>(
+  workspace?: T | null, readable?: (workspaceId: string) => boolean
+): Omit<T, "fsPath"> | null {
   if (!workspace) {
     return null;
   }
   const { fsPath: _privateFsPath, ...projected } = workspace;
+  if (readable) {
+    if (projected.parentWorkspaceId && !readable(projected.parentWorkspaceId)) projected.parentWorkspaceId = null;
+    if (Array.isArray(projected.accessibleWorkspaceIds)) {
+      projected.accessibleWorkspaceIds = projected.accessibleWorkspaceIds.filter(readable);
+    }
+  }
   return projected;
 }
 
@@ -310,10 +318,12 @@ export function fileMetadataFromStat({ workspaceId, relativePath, absolutePath, 
     sizeBytes: stat.isDirectory() ? 0 : Number(stat.size || 0),
     createdAt: stat.birthtime?.toISOString?.() || "",
     updatedAt: stat.mtime?.toISOString?.() || "",
+    sha256: "",
     contentSha256: ""
   };
   if (includeHash && isFile) {
     metadata.contentSha256 = crypto.createHash("sha256").update(fs.readFileSync(absolutePath)).digest("hex");
+    metadata.sha256 = metadata.contentSha256;
   }
   return metadata;
 }
@@ -366,7 +376,7 @@ export function gateSubmission({ existingDuplicate = null, submission, writePoli
     reasons.includes("low_confidence") ||
     reasons.includes("canonical_change_requires_review")
   ) {
-    status = "needs_review";
+    status = type === "canonicalChange" ? "pending_review" : "needs_review";
   }
 
   return {

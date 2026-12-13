@@ -31,7 +31,7 @@
     {
       "feature": "agent-workspace",
       "path": "src/agent-workspace",
-      "fileCount": 25,
+      "fileCount": 27,
       "testSuites": [
         "agents.agent-workspace-schema"
       ]

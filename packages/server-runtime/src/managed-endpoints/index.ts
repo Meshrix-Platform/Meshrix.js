@@ -1,3 +1,4 @@
+export { managedTaskIdForRequest } from "./task-identity.ts";
 export { openManagedEndpointStore, mintManagedSecret, MANAGED_ENDPOINT_DB_FILENAME } from "./store.ts";
 export {
   createManagedEndpointService,

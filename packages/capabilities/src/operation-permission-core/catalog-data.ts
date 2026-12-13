@@ -89,6 +89,7 @@ export const TOOL_ID_BY_OPERATION_ID: Readonly<Record<string, any>> = Object.fre
   "agent_workspaces.share": "meshrix.agentWorkspace.share",
   "agent_workspaces.unshare": "meshrix.agentWorkspace.unshare",
   "agent_workspaces.delete": "meshrix.agentWorkspace.delete",
+  "agent_workspaces.archive": "meshrix.agentWorkspace.archive",
   "agent_workspaces.folder.create": "meshrix.agentWorkspace.folder.create",
   "agent_workspaces.files.list": "meshrix.agentWorkspace.files.list",
   "agent_workspaces.file.upload": "meshrix.agentWorkspace.file.upload",

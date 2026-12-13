@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import {
   MANAGED_ENDPOINT_PROTOCOL, MANAGED_LEASE_ID_PATTERN, MANAGED_REQUEST_ID_PATTERN,
   MANAGED_EVENT_MAX_COUNT, MANAGED_TASK_EVENTS_WAIT_MAX_MS,
@@ -13,6 +12,7 @@ import {
 } from "@meshrix/foundation/security/final-protected-sink-permit";
 import type { ManagedTaskAuthorityPort } from "./authority.ts";
 import { managedError, managedQueueDefinitionId, MANAGED_WORKER_POLL_MAX_WAIT_MS } from "./common.ts";
+import { managedTaskIdForRequest } from "./task-identity.ts";
 
 type RecordValue = Record<string, any>;
 
@@ -359,7 +359,7 @@ export function createManagedTaskService({
       const endpoint = eligible[selection % eligible.length];
       if (!request.endpointId) selections.set(selectionKey, (selection + 1) % eligible.length);
       const capability = capabilityFor(endpoint, request.capabilityId, request.input);
-      const taskId = `mtask_${randomUUID().replace(/-/g, "").slice(0, 24)}`;
+      const taskId = managedTaskIdForRequest(actor.tenantId, actor.organizationId, request.requestId);
       const candidate = {
         taskId, requestId: request.requestId, requestDigest, tenantId: actor.tenantId,
         organizationId: actor.organizationId, endpointId: endpoint.endpointId,

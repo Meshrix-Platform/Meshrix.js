@@ -3,12 +3,12 @@
  *
  * Generated from: packages/contracts/src/operations/operation-registry.ts
  * Generator: tools/generators/generate-operation-artifacts.ts
- * Hash: sha256:f910dfe1aebd500c
+ * Hash: sha256:7819442f6cd5f339
  * Generated at: 2026-06-30T09:41:12.260Z
  *
  * To modify capabilities: edit source operation definitions or Operation Permission catalog mappings, then run the generator.
  */
-export const GENERATED_CAPABILITIES_HASH = "sha256:f910dfe1aebd500c";
+export const GENERATED_CAPABILITIES_HASH = "sha256:7819442f6cd5f339";
 
 export const KERNEL_API_OPERATION_IDS = Object.freeze([
   "cap:api:readiness.baseline.status",
@@ -238,6 +238,7 @@ export const KERNEL_API_OPERATION_IDS = Object.freeze([
   "cap:api:agent_workspaces.create",
   "cap:api:agent_workspaces.list",
   "cap:api:agent_workspaces.get",
+  "cap:api:agent_workspaces.archive",
   "cap:api:agent_workspaces.delete",
   "cap:api:agent_workspaces.folder.create",
   "cap:api:agent_sessions.list",
@@ -493,6 +494,7 @@ export const KERNEL_TOOL_IDS = Object.freeze([
   "cap:tool:meshrix.workspace.create:execute",
   "cap:tool:meshrix.agentWorkspace.list:execute",
   "cap:tool:meshrix.agentWorkspace.get:execute",
+  "cap:tool:meshrix.agentWorkspace.archive:execute",
   "cap:tool:meshrix.agentWorkspace.delete:execute",
   "cap:tool:meshrix.agentWorkspace.folder.create:execute",
   "cap:tool:meshrix.workspace.folder.create:execute",
@@ -812,6 +814,7 @@ export const CAPABILITY_RISK_MAP = Object.freeze({
   "cap:api:agent_workspaces.create": "safe_write",
   "cap:api:agent_workspaces.list": "read_only",
   "cap:api:agent_workspaces.get": "read_only",
+  "cap:api:agent_workspaces.archive": "safe_write",
   "cap:api:agent_workspaces.delete": "safe_write",
   "cap:api:agent_workspaces.folder.create": "safe_write",
   "cap:api:agent_sessions.list": "read_only",
@@ -1064,6 +1067,7 @@ export const CAPABILITY_RISK_MAP = Object.freeze({
   "cap:tool:meshrix.workspace.create:execute": "safe_write",
   "cap:tool:meshrix.agentWorkspace.list:execute": "read_only",
   "cap:tool:meshrix.agentWorkspace.get:execute": "read_only",
+  "cap:tool:meshrix.agentWorkspace.archive:execute": "safe_write",
   "cap:tool:meshrix.agentWorkspace.delete:execute": "safe_write",
   "cap:tool:meshrix.agentWorkspace.folder.create:execute": "safe_write",
   "cap:tool:meshrix.workspace.folder.create:execute": "safe_write",

@@ -294,6 +294,7 @@
         "jobs.upload-workspace-materialization",
         "jobs.upload-custody-workspace-materialization-acceptance",
         "agent-memory.runtime",
+        "agents.agent-workspace-schema",
         "workspace-asset-management.runtime",
         "workspace-governance.runtime",
         "communication-service.runtime",
@@ -446,6 +447,7 @@
       },
       "suites": [
         "agent-memory.runtime",
+        "agents.agent-workspace-schema",
         "workspace-asset-management.runtime",
         "workspace-governance.runtime",
         "communication-service.runtime",
@@ -2356,7 +2358,7 @@
     },
     {
       "id": "agents.agent-workspace-schema",
-      "label": "Agent workspace current schema and atomic initialization contracts",
+      "label": "Agent workspace schema, atomic initialization and layered documents",
       "owner": "platform",
       "package": "agents",
       "level": "integration",
@@ -2365,7 +2367,8 @@
         "run",
         "vitest",
         "--",
-        "tests/vitest/server/agent-workspace-schema.test.ts"
+        "tests/vitest/server/agent-workspace-schema.test.ts",
+        "tests/vitest/server/agent-workspace-layered-documents.test.ts"
       ],
       "sideEffects": "temp-files",
       "requiredServices": [],

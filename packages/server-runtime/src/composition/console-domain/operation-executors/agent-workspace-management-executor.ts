@@ -8,6 +8,7 @@ import {
   requireAgentWorkspaceMethod,
   result,
   workspaceAccessOptions,
+  workspaceActor,
   workspaceIdFrom
 } from "./shared.ts";
 import { workspaceGovernanceRegistryFor } from "./registry-services.ts";
@@ -18,6 +19,7 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
   const handledOperations: any = new Set<any>([
     "workspace.info",
     "agent_workspaces.create",
+    "agent_workspaces.archive",
     "agent_workspaces.list",
     "agent_workspaces.get",
     "agent_workspaces.delete",
@@ -49,7 +51,8 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
     return null;
   }
   const agentWorkspace: any = context.agentWorkspace;
-  const access: any = workspaceAccessOptions(context.authSession);
+  const access = workspaceAccessOptions(context.authSession, input.actorRole);
+  const actor = workspaceActor(access);
   const actorId: any = actorFrom(context.authSession, input);
   const workspaceId: any = workspaceIdFrom(input);
   const sessionId: any = String(input.sessionId || input["session-id"] || input.id || "").trim();
@@ -69,7 +72,7 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
     }
     const { method, error } = requireAgentWorkspaceMethod(agentWorkspace, "getWorkspace", "智能体工作空间不可用。");
     if (error) return error;
-    const operationResult: any = method({
+    const operationResult: any = await method({
       workspaceId,
       includePrivate: parseBooleanFlag(input.includePrivate ?? input["include-private"] ?? input.private, false),
       ...access
@@ -92,7 +95,7 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
   if (id === "agent_workspaces.get") {
     const { method, error } = requireAgentWorkspaceMethod(agentWorkspace, "getWorkspace", "智能体工作空间不可用。");
     if (error) return error;
-    const operationResult: any = method({
+    const operationResult: any = await method({
       workspaceId,
       includePrivate: parseBooleanFlag(input.includePrivate ?? input["include-private"] ?? input.private, false),
       ...access
@@ -110,27 +113,23 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
     if (!input.title) {
       return result(400, { error: "title 不能为空" });
     }
-    const operationResult: any = method({
+    const operationResult: any = await method({
       title: String(input.title || "").trim(),
       objective: String(input.objective || "").trim(),
-      status: "active",
+      status: input.status === "archived" ? "archived" : "active",
       ownerUserId: access.actorUserId || input.ownerUserId || "",
-      metadata: input.metadata || {}
-    });
-    if (input.parentWorkspaceId && operationResult.workspace?.workspaceId) {
-      const { method: setParent, error: parentError } = requireAgentWorkspaceMethod(
-        agentWorkspace,
-        "setWorkspaceParent",
-        "工作空间继承接口不可用。"
-      );
-      if (parentError) return parentError;
-      const parentResult: any = setParent(operationResult.workspace.workspaceId, input.parentWorkspaceId, access);
-      if (!parentResult.ok) {
-        return result(400, { error: parentResult.error });
-      }
-      operationResult.workspace = parentResult.workspace;
-    }
-    return result(201, operationResult);
+      metadata: input.metadata || {},
+      parentWorkspaceId: input.parentWorkspaceId,
+      ...access
+    }, actor);
+    return result(operationResult.ok === false ? operationResult.status : 201, operationResult);
+  }
+  if (id === "agent_workspaces.archive") {
+    const { method, error } = requireAgentWorkspaceMethod(agentWorkspace, "archiveWorkspace", "工作空间归档接口不可用。");
+    if (error) return error;
+    const forceRulesArchive = input.forceRulesArchive === true || input.force_rules_archive === true;
+    const archived = await method(workspaceId, { ...access, forceRulesArchive }, actor);
+    return result(archived.ok ? 200 : archived.status || 400, archived);
   }
   if (id === "agent_workspaces.delete") {
     const { method, error } = requireAgentWorkspaceMethod(agentWorkspace, "deleteWorkspace", "智能体工作空间删除不可用。");
@@ -140,7 +139,7 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
     });
     return operationResult?.ok
       ? result(200, operationResult)
-      : result(operationResult?.deleted ? 503 : 404, operationResult || { error: "工作空间不存在或无权限。" });
+      : result(operationResult?.status || (operationResult?.deleted ? 503 : 404), operationResult || { error: "工作空间不存在或无权限。" });
   }
 
   if (id === "agent_sessions.list") {
@@ -181,10 +180,11 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
     const operationResult: any = method({
       sessionId,
       ...input,
+      metadata: undefined,
       ...access
     });
     return operationResult
-      ? result(201, operationResult)
+      ? result(operationResult.ok === false ? operationResult.status : 201, operationResult)
       : result(404, { error: "会话线程不存在。" });
   }
   if (id === "agent_sessions.fork") {
@@ -193,11 +193,12 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
     const operationResult: any = method({
       sessionId,
       ...input,
+      metadata: undefined,
       ...access
     });
     return operationResult?.ok
       ? result(201, operationResult)
-      : result(operationResult?.error === "会话不存在" ? 404 : 400, operationResult || { ok: false, error: "会话分叉失败。" });
+      : result(operationResult?.status || (operationResult?.error === "会话不存在" ? 404 : 400), operationResult || { ok: false, error: "会话分叉失败。" });
   }
   if (id === "agent_sessions.compare") {
     const { method, error } = requireAgentWorkspaceMethod(agentWorkspace, "compareSessions", "会话线程不可用。");
@@ -209,7 +210,7 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
     });
     return operationResult?.ok
       ? result(200, operationResult)
-      : result(operationResult?.error === "会话不存在" ? 404 : 400, operationResult || { ok: false, error: "会话比较失败。" });
+      : result(operationResult?.status || (operationResult?.error === "会话不存在" ? 404 : 400), operationResult || { ok: false, error: "会话比较失败。" });
   }
   if (id === "agent_sessions.merge_proposal") {
     const { method, error } = requireAgentWorkspaceMethod(agentWorkspace, "createSessionMergeProposal", "会话线程不可用。");
@@ -221,7 +222,7 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
     });
     return operationResult?.ok
       ? result(201, operationResult)
-      : result(operationResult?.error === "会话不存在" ? 404 : 400, operationResult || { ok: false, error: "会话合并提案失败。" });
+      : result(operationResult?.status || (operationResult?.error === "会话不存在" ? 404 : 400), operationResult || { ok: false, error: "会话合并提案失败。" });
   }
   if (id === "agent_sessions.archive") {
     const { method, error } = requireAgentWorkspaceMethod(agentWorkspace, "archiveSession", "会话线程不可用。");
@@ -229,11 +230,12 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
     const operationResult: any = method({
       sessionId,
       ...input,
+      metadata: undefined,
       ...access
     });
     return operationResult?.ok
       ? result(200, operationResult)
-      : result(operationResult?.error === "会话不存在" ? 404 : 400, operationResult || { ok: false, error: "会话归档失败。" });
+      : result(operationResult?.status || (operationResult?.error === "会话不存在" ? 404 : 400), operationResult || { ok: false, error: "会话归档失败。" });
   }
 
   if (id === "agent_workspaces.submissions.resolve") {
@@ -243,10 +245,11 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
       workspaceId,
       submissionId: input.submissionId || input["submission-id"] || input.id || "",
       ...input,
+      metadata: undefined,
       ...access
     });
     return operationResult
-      ? result(200, operationResult)
+      ? result(operationResult.ok === false ? operationResult.status : 200, operationResult)
       : result(404, { error: "共享提交不存在。" });
   }
   if (id === "agent_workspaces.issues.resolve") {
@@ -256,10 +259,11 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
       workspaceId,
       issueId: input.issueId || input["issue-id"] || input.id || "",
       ...input,
+      metadata: undefined,
       ...access
     });
     return operationResult
-      ? result(200, operationResult)
+      ? result(operationResult.ok === false ? operationResult.status : 200, operationResult)
       : result(404, { error: "共享空间 issue 不存在。" });
   }
 
@@ -284,108 +288,69 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
     const operationResult: any = method({
       workspaceId,
       ...input,
+      metadata: undefined,
       ...access
     });
     return operationResult?.ok === false
-      ? result(operationResult.error === "lock_held" ? 409 : 400, operationResult)
+      ? result(operationResult.status || (operationResult.error === "lock_held" ? 409 : 400), operationResult)
       : result(200, operationResult);
   }
 
   if (id === "workspace.proposal.create") {
-    const { method, error } = requireAgentWorkspaceMethod(agentWorkspace, "submit", "workspace 提案接口不可用。");
+    const { method, error } = requireAgentWorkspaceMethod(agentWorkspace, "createProposal", "workspace 提案接口不可用。");
     if (error) return error;
-    if (input === null || typeof input !== "object" || Array.isArray(input)) {
-      return result(400, { error: "请求体必须是 JSON 对象。" });
-    }
-    const proposalPayload: any = plainObject(input.proposal || input.payload, {});
-    const title: any = String(input.title || proposalPayload.title || proposalPayload.summary || "").trim();
-    if (!workspaceId) {
-      return result(400, { error: "workspaceId 不能为空。" });
-    }
-    if (!title) {
-      return result(400, { error: "title 不能为空。" });
-    }
-    const operationResult: any = method({
+    const payload = plainObject(input.proposal || input.payload, {});
+    const title = String(input.title || payload.title || payload.summary || input.targetPath || input.path ||
+      payload.targetPath || payload.path || "").trim();
+    if (!title) return result(400, { error: "title 不能为空。" });
+    const created = await method({
       workspaceId,
-      runId: input.runId || input["run-id"] || proposalPayload.runId || "",
-      agentId: actorId || input.agentId || input["agent-id"] || "workspace-proposal",
-      type: "decisionProposal",
-      confidence: input.confidence ?? proposalPayload.confidence ?? 0.8,
-      supportingRefs: input.supportingRefs || proposalPayload.supportingRefs || input.refs || proposalPayload.refs || [],
+      runId: input.runId || input["run-id"] || payload.runId || "",
+      agentId: actor.actorId,
+      confidence: input.confidence ?? payload.confidence ?? 0.8,
+      evidenceRefs: input.evidenceRefs || input.supportingRefs || payload.supportingRefs || input.refs || payload.refs || [],
       writePolicy: input.writePolicy || {},
+      targetPath: input.targetPath ?? input.path,
+      content: input.content,
+      patch: input.patch,
+      hunks: input.hunks,
+      expectedSha256: input.expectedSha256 === undefined ? input.baseSha256 : input.expectedSha256,
       payload: {
-        ...proposalPayload,
-        proposalId: input.proposalId || input["proposal-id"] || proposalPayload.proposalId || "",
+        ...payload,
         title,
-        summary: String(input.summary || proposalPayload.summary || "").trim(),
-        proposedAction: input.proposedAction || input["proposed-action"] || proposalPayload.proposedAction || ""
-      }
-    });
+        summary: String(input.summary || payload.summary || "").trim(),
+        proposedAction: input.proposedAction || input["proposed-action"] || payload.proposedAction || ""
+      },
+      ...access
+    }, actor);
+    if (!created.ok) return result(created.status || 400, created);
     return result(201, protocolPayload({
       protocolVersion: "v0.0.1:workspace:proposal-1",
-      created: true,
-      proposal: operationResult.submission,
-      submission: operationResult.submission
+      created: true, proposal: created.proposal, submission: created.submission
     }));
   }
 
   if (id === "workspace.proposal.apply") {
-    const resolveSubmission: any = requireAgentWorkspaceMethod(agentWorkspace, "resolveSubmission", "workspace 提案审核接口不可用。");
-    if (resolveSubmission.error) return resolveSubmission.error;
-    const createDecision: any = requireAgentWorkspaceMethod(agentWorkspace, "createDecision", "workspace decision 接口不可用。");
-    if (createDecision.error) return createDecision.error;
-    const proposalId: any = String(input.proposalId || input["proposal-id"] || input.submissionId || input["submission-id"] || input.id || "").trim();
-    if (!workspaceId) {
-      return result(400, { error: "workspaceId 不能为空。" });
-    }
-    if (!proposalId) {
-      return result(400, { error: "proposalId 不能为空。" });
-    }
-    const resolutionResult: any = resolveSubmission.method({
-      workspaceId,
-      submissionId: proposalId,
+    const { method, error } = requireAgentWorkspaceMethod(agentWorkspace, "applyProposal", "workspace 提案审核接口不可用。");
+    if (error) return error;
+    const proposalId = String(input.proposalId || input["proposal-id"] || input.submissionId || input["submission-id"] || input.id || "").trim();
+    if (!proposalId) return result(400, { error: "proposalId 不能为空。" });
+    const reviewed = await method({
+      workspaceId, proposalId, title: input.title,
       resolution: input.resolution || input.action || "accept",
-      reviewerId: actorId || input.reviewerId || input["reviewer-id"] || "",
+      reviewerId: actor.actorId,
       note: input.note || input.reason || "",
+      decision: plainObject(input.decision || input.decisionPayload || input["decision-payload"], {}),
       ...access
-    });
-    if (!resolutionResult?.submission) {
-      return result(404, { error: "workspace 提案不存在。" });
-    }
-    const proposal: any = resolutionResult.submission;
-    const accepted: any = proposal.status === "accepted";
-    let decision: any = null;
-    if (accepted) {
-      const proposalPayload: any = plainObject(proposal.payload, {});
-      const decisionPayload: Record<string, any> = {
-        ...proposalPayload,
-        ...plainObject(input.decision || input.decisionPayload || input["decision-payload"], {}),
-        sourceProposalId: proposal.submissionId
-      };
-      const decisionResult: any = createDecision.method({
-        workspaceId,
-        runId: proposal.runId || input.runId || input["run-id"] || "",
-        title: input.title || decisionPayload.title || decisionPayload.summary || "Workspace proposal decision",
-        status: input.decisionStatus || input["decision-status"] || "accepted",
-        payload: decisionPayload,
-        createdBy: actorId || input.reviewerId || input["reviewer-id"] || ""
-      });
-      decision = decisionResult.decision;
-    }
-    return result(200, protocolPayload({
-      protocolVersion: "v0.0.1:workspace:proposal-1",
-      applied: accepted,
-      status: proposal.status,
-      proposal,
-      submission: proposal,
-      decision
-    }));
+    }, actor);
+    if (!reviewed.ok) return result(reviewed.status || 400, reviewed);
+    return result(200, protocolPayload({ protocolVersion: "v0.0.1:workspace:proposal-1", ...reviewed }));
   }
 
   if (id === "agent_workspaces.context.get") {
     const { method, error } = requireAgentWorkspaceMethod(agentWorkspace, "getWorkspaceContext", "智能体工作空间不可用。");
     if (error) return error;
-    const operationResult: any = method(workspaceId, access);
+    const operationResult: any = await method(workspaceId, access);
     return operationResult
       ? result(200, operationResult)
       : result(404, { error: "工作空间不存在。" });
@@ -397,7 +362,7 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
     const compressedOnly: any =
       format === "compressed" ||
       parseBooleanFlag(input.compressedOnly ?? input["compressed-only"], false);
-    const operationResult: any = method(workspaceId, {
+    const operationResult: any = await method(workspaceId, {
       ...access,
       compress: !["0", "false", "none"].includes(String(input.compress ?? "true").toLowerCase()),
       includeBundle: !compressedOnly,
@@ -413,11 +378,9 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
     const { method, error } = requireAgentWorkspaceMethod(agentWorkspace, "restoreWorkspaceContextBundle", "工作空间上下文恢复不可用。");
     if (error) return error;
     const operationResult: any = method(workspaceId, input, access);
-    return result(operationResult.ok ? 200 : 400, operationResult);
+    return result(operationResult.ok ? 200 : operationResult.status || 400, operationResult);
   }
   if (id === "agent_workspaces.chain.get") {
-    const getWorkspace: any = requireAgentWorkspaceMethod(agentWorkspace, "getWorkspace", "智能体工作空间不可用。");
-    if (getWorkspace.error) return getWorkspace.error;
     const resolveChain: any = requireAgentWorkspaceMethod(agentWorkspace, "resolveWorkspaceChain", "工作空间继承链接口不可用。");
     if (resolveChain.error) return resolveChain.error;
     const resolveSourceIds: any = requireAgentWorkspaceMethod(agentWorkspace, "resolveWorkspaceSourceIds", "工作空间继承链接口不可用。");
@@ -425,17 +388,14 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
     const resolveProfile: any = requireAgentWorkspaceMethod(agentWorkspace, "resolveWorkspaceProfile", "工作空间继承链接口不可用。");
     if (resolveProfile.error) return resolveProfile.error;
     try {
-      if (!getWorkspace.method({ workspaceId, includeRuns: false, ...access })) {
-        return result(404, { error: "工作空间不存在。" });
-      }
-      const chain: any = resolveChain.method(workspaceId);
+      const chain: any = await resolveChain.method(workspaceId, access);
       if (!chain.length) {
         return result(404, { error: "工作空间不存在。" });
       }
       return result(200, {
         chain,
-        resolvedSourceIds: resolveSourceIds.method(workspaceId),
-        resolvedProfile: resolveProfile.method(workspaceId)
+        resolvedSourceIds: resolveSourceIds.method(workspaceId, access),
+        resolvedProfile: resolveProfile.method(workspaceId, access)
       });
     } catch (error: any) {
       return result(400, { error: error instanceof Error ? error.message : "工作空间继承链读取失败。" });
@@ -449,19 +409,19 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
       input.parentWorkspaceId || input["parent-workspace-id"] || null,
       access
     );
-    return result(operationResult.ok ? 200 : 400, operationResult);
+    return result(operationResult.ok ? 200 : operationResult.status || 400, operationResult);
   }
   if (id === "agent_workspaces.profile.hotswap") {
     const { method, error } = requireAgentWorkspaceMethod(agentWorkspace, "hotSwapProfile", "智能体工作空间不可用。");
     if (error) return error;
     const operationResult: any = method(workspaceId, input, access);
-    return result(operationResult.ok ? 200 : 400, operationResult);
+    return result(operationResult.ok ? 200 : operationResult.status || 400, operationResult);
   }
   if (id === "agent_workspaces.sources.set") {
     const { method, error } = requireAgentWorkspaceMethod(agentWorkspace, "setOwnedSourceIds", "智能体工作空间不可用。");
     if (error) return error;
     const operationResult: any = method(workspaceId, input.sourceIds || [], access);
-    return result(operationResult.ok ? 200 : 400, operationResult);
+    return result(operationResult.ok ? 200 : operationResult.status || 400, operationResult);
   }
   if (id === "agent_workspaces.share" || id === "agent_workspaces.unshare") {
     const methodName: any = id === "agent_workspaces.share" ? "shareWorkspace" : "unshareWorkspace";
@@ -544,7 +504,7 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
         } catch {
           compensated = false;
         }
-        return result(compensated ? 400 : 500, {
+        return result(compensated ? operationResult.status || 400 : 500, {
           ...operationResult,
           governance: {
             granted: true,
@@ -613,7 +573,7 @@ export async function executeAgentWorkspaceManagementOperation({ operationId, in
         });
       }
       if (!operationResult.ok) {
-        return result(400, {
+        return result(operationResult.status || 400, {
           ...operationResult,
           governance: { incompleteUnshareRef: incomplete.recordId }
         });

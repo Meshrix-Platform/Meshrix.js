@@ -355,6 +355,7 @@ export const AGENT_SESSION_OPERATION_DEFINITIONS: readonly any[] = Object.freeze
           folderPath: { type: "string" },
           fileName: { type: "string" },
           path: { type: "string" },
+          expectedSha256: { type: ["string", "null"] },
           content: { type: "string" },
           contentBase64: { type: "string" }
         }
@@ -454,7 +455,9 @@ export const AGENT_SESSION_OPERATION_DEFINITIONS: readonly any[] = Object.freeze
         type: "object",
         required: ["path"],
         properties: {
+          workspaceId: { type: "string" },
           path: { type: "string" },
+          expectedSha256: { type: ["string", "null"] },
           content: { type: "string" },
           contentBase64: { type: "string" },
           encoding: { type: "string" }

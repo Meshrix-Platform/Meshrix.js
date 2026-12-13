@@ -11,6 +11,18 @@ const canned1 = "a";
 
 const scanKey: any = Buffer.alloc(32, 7);
 
+it("excludes the 6to4 relay anycast block but reports public neighbors and private service URLs", () => {
+  const path = "ops/private-production/config.json";
+  for (const address of ["192.88.99.0", "192.88.99.255"]) {
+    expect(scanText(path, address, scanKey)).toEqual([]);
+  }
+  for (const [subnet, host] of [[98, 255], [100, 0]]) {
+    expect(scanText(path, `192.88.${subnet}.${host}`, scanKey)).toMatchObject([{ rule: "public-ipv4-literal" }]);
+  }
+  const privateHost = "10.1.2.3";
+  expect(scanText(path, `https://${privateHost}/`, scanKey)).toMatchObject([{ rule: "private-network-service-url" }]);
+});
+
 it("distinguishes four-part source revisions from routable hosts and path literals", () => {
   const value = [11, 22, 33, 44].join(".");
   expect(scanText("docs/source.md", `https://github.com/example/project/blob/release-${value}/src/main.c`, scanKey)).toEqual([]);

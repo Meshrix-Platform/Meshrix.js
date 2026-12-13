@@ -2,7 +2,7 @@
   "$comment": "GENERATED - DO NOT EDIT MANUALLY. Source: packages/contracts/src/operations/operation-registry.ts",
   "version": "v1.0.0",
   "generatedAt": "2026-06-30T09:41:12.259Z",
-  "routeCount": 616,
+  "routeCount": 618,
   "routes": [
     {
       "method": "GET",
@@ -3634,6 +3634,22 @@
       "operationId": "agent_workspaces.get",
       "feature": "agent_workspace",
       "risk": "read_only",
+      "public": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/agent-workspaces/:workspaceId/archive",
+      "operationId": "agent_workspaces.archive",
+      "feature": "agent_workspace",
+      "risk": "safe_write",
+      "public": false
+    },
+    {
+      "method": "RPC",
+      "path": "agent_workspaces.archive",
+      "operationId": "agent_workspaces.archive",
+      "feature": "agent_workspace",
+      "risk": "safe_write",
       "public": false
     },
     {

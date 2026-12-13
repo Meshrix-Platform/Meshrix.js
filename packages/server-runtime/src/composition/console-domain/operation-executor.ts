@@ -65,6 +65,7 @@ export const CONSOLE_DOMAIN_OPERATION_SOURCE_EVIDENCE: readonly any[] = Object.f
   "agent_sync.config.updated",
   "agent_sync.publish",
   "agent_sync.subscribe",
+  "agent_workspaces.archive",
   "agent_workspaces.chain.get",
   "agent_workspaces.context.get",
   "agent_workspaces.context_bundle.export",

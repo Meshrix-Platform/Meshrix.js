@@ -5,6 +5,8 @@ import {
   CONTEXT_BUNDLE_UNCOMPRESSED_MAX_BYTES,
   asArray,
   asObject,
+  documentSections,
+  type WorkspaceDocument,
   normalizeText,
   truncateText
 } from "./agent-workspace-core.ts";
@@ -159,6 +161,10 @@ export function buildWorkspaceHandoffMarkdown(bundle: ContextRecord = {}): strin
     `openIssues: ${summary.openIssueCount || 0}`,
     `artifacts: ${summary.artifactCount || 0}`,
     "",
+    ...documentSections(
+      asArray<WorkspaceDocument>(bundle.inheritedRules),
+      asArray<WorkspaceDocument>(bundle.workingContextDocuments)
+    ),
     "## Recent Runs",
     ...records(recent.runs).map((run) => `- ${run.runId} ${run.runType} ${run.status}`),
     "",

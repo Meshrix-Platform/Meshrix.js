@@ -3,12 +3,12 @@
  *
  * Generated from: packages/contracts/src/operations/operation-registry.ts
  * Generator: tools/generators/generate-operation-artifacts.ts
- * Hash: sha256:c501d01881f8199e
+ * Hash: sha256:fc6ef4db3fb62862
  * Generated at: 2026-06-30T09:41:12.259Z
  *
  * To modify operations: edit the source operation definitions, then run the generator.
  */
-export const GENERATED_OPERATIONS_HASH = "sha256:c501d01881f8199e";
+export const GENERATED_OPERATIONS_HASH = "sha256:fc6ef4db3fb62862";
 export const SERVER_API_OPERATIONS: any = [
   {
     "id": "readiness.baseline.status",
@@ -5524,6 +5524,12 @@ export const SERVER_API_OPERATIONS: any = [
         "path": {
           "type": "string"
         },
+        "expectedSha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "content": {
           "type": "string"
         },
@@ -6307,6 +6313,12 @@ export const SERVER_API_OPERATIONS: any = [
         "path": {
           "type": "string"
         },
+        "expectedSha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "content": {
           "type": "string"
         },
@@ -6465,6 +6477,12 @@ export const SERVER_API_OPERATIONS: any = [
         },
         "path": {
           "type": "string"
+        },
+        "expectedSha256": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "patch": {
           "type": "string"
@@ -9851,8 +9869,7 @@ export const SERVER_API_OPERATIONS: any = [
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "workspaceId",
-        "title"
+        "workspaceId"
       ],
       "properties": {
         "confirm": {
@@ -9869,6 +9886,27 @@ export const SERVER_API_OPERATIONS: any = [
         },
         "title": {
           "type": "string"
+        },
+        "targetPath": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "expectedSha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "content": {
+          "type": "string"
+        },
+        "patch": {
+          "type": "string"
+        },
+        "hunks": {
+          "type": "array"
         },
         "summary": {
           "type": "string"
@@ -36602,6 +36640,13 @@ export const SERVER_API_OPERATIONS: any = [
         "objective": {
           "type": "string"
         },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "archived"
+          ]
+        },
         "metadata": {
           "type": "object"
         },
@@ -37033,6 +37078,177 @@ export const SERVER_API_OPERATIONS: any = [
     },
     "auditPolicy": {
       "recordInput": false,
+      "recordOutput": false,
+      "metadataOnly": false,
+      "redaction": "default"
+    }
+  },
+  {
+    "id": "agent_workspaces.archive",
+    "feature": "agent_workspace",
+    "label": "归档智能体共享工作空间",
+    "target": {
+      "controller": "system",
+      "method": "handleArchiveAgentWorkspace"
+    },
+    "http": {
+      "method": "POST",
+      "path": "/api/agent-workspaces/:workspaceId/archive",
+      "params": [
+        {
+          "name": "workspaceId",
+          "aliases": [
+            "workspace-id",
+            "id"
+          ],
+          "required": true
+        }
+      ]
+    },
+    "rpc": {
+      "method": "agent_workspaces.archive",
+      "body": "params",
+      "params": [
+        {
+          "name": "workspaceId",
+          "aliases": [
+            "workspace-id",
+            "id"
+          ],
+          "required": true
+        }
+      ]
+    },
+    "cli": {
+      "command": [
+        "agent-workspaces",
+        "archive"
+      ],
+      "usage": "agent-workspaces archive --id WORKSPACE_ID [--body archive.json]",
+      "pathParams": {
+        "workspaceId": [
+          "workspace-id",
+          "id"
+        ]
+      }
+    },
+    "requiredScopes": [
+      "workspace:maintain"
+    ],
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workspaceId"
+      ],
+      "properties": {
+        "workspaceId": {
+          "type": "string"
+        },
+        "confirm": {
+          "type": "boolean"
+        },
+        "safetyConfirm": {
+          "type": "boolean"
+        },
+        "forceRulesArchive": {
+          "type": "boolean"
+        },
+        "force_rules_archive": {
+          "type": "boolean"
+        }
+      }
+    },
+    "trafficModel": "workspace_application",
+    "safety": {
+      "risk": "safe_write",
+      "readOnly": false,
+      "destructive": false,
+      "approvalScope": "maintenance:approve",
+      "requiresConfirmation": false,
+      "requiresConfirmationExplicit": false,
+      "blocked": false,
+      "reason": "",
+      "resolveRisk": null
+    },
+    "public": false,
+    "externalAuth": false,
+    "externalAuthMissingCode": "missing_external_auth",
+    "readOnly": false,
+    "destructive": false,
+    "resource": {
+      "capabilityDomain": "agent_workspace",
+      "resourceKind": "workspace",
+      "capabilityVerb": "archive",
+      "effectKind": "safe-write",
+      "fieldMap": {
+        "workspaceId": [
+          "workspaceId",
+          "workspace-id"
+        ]
+      }
+    },
+    "resourceContext": {
+      "capabilityDomain": "agent_workspace",
+      "resourceKind": "workspace",
+      "capabilityVerb": "archive",
+      "effectKind": "safe-write",
+      "fieldMap": {
+        "workspaceId": [
+          "workspaceId",
+          "workspace-id"
+        ]
+      }
+    },
+    "proof": {
+      "profile": "full",
+      "exclusionReason": "",
+      "changeProjection": "",
+      "lifecycle": "two-stage",
+      "substrate": "operation-proof-substrate"
+    },
+    "concurrency": {
+      "workloadClass": "standard",
+      "key": "agent_workspaces.archive",
+      "maxParallel": 1,
+      "cost": 2
+    },
+    "audit": {
+      "enabled": true,
+      "recordInput": true,
+      "recordOutput": false,
+      "metadataOnly": false,
+      "redaction": "default",
+      "write": true
+    },
+    "log": {
+      "enabled": true,
+      "redaction": "default",
+      "recordInput": true,
+      "recordOutput": false
+    },
+    "aspects": [
+      "dispatch",
+      "authorization",
+      "safety",
+      "audit",
+      "operation-proof"
+    ],
+    "aspectOptions": {
+      "dispatch": {},
+      "authorization": {},
+      "safety": {},
+      "audit": {},
+      "operation-proof": {}
+    },
+    "description": "归档智能体共享工作空间",
+    "risk": "safe_write",
+    "otel": {
+      "semanticGroup": "agent_workspace",
+      "operationName": "agent_workspaces_archive"
+    },
+    "auditPolicy": {
+      "recordInput": true,
       "recordOutput": false,
       "metadataOnly": false,
       "redaction": "default"
@@ -39712,6 +39928,12 @@ export const SERVER_API_OPERATIONS: any = [
         "path": {
           "type": "string"
         },
+        "expectedSha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "content": {
           "type": "string"
         },
@@ -40316,6 +40538,12 @@ export const SERVER_API_OPERATIONS: any = [
         },
         "path": {
           "type": "string"
+        },
+        "expectedSha256": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "content": {
           "type": "string"

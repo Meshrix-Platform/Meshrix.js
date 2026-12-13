@@ -13,7 +13,21 @@ import {
   asArray,
   asObject,
   assertWorkspaceFileContentPolicy,
+  canMaintainRules,
+  hydrateSubmission,
   hydrateWorkspace,
+  projectWorkspace,
+  proposalDecisionPayload,
+  proposalResolution,
+  workspaceFailure,
+  workspaceMutationDenied,
+  workspaceArchiveDenied,
+  archivedWorkspaceFailure,
+  MAX_WORKSPACE_INHERITANCE_DEPTH,
+  WORKSPACE_FILE_MAX_BYTES,
+  WorkspaceParentError,
+  visitWorkspaceAncestor,
+  sha256Buffer,
   normalizeWorkspaceRelativePath,
   nowIso,
   stableHash,
@@ -47,6 +61,7 @@ export {
   createWorkspaceReferenceMigration,
   WORKSPACE_REFERENCE_MIGRATION_OWNED_MODULE
 } from "./workspace-reference-migration.ts";
+export * from "./portable-cloud-workspace.ts";
 
 type JsonRecord = Record<string, unknown>;
 type FileReadOptions = NonNullable<Parameters<typeof createAgentWorkspaceFileReadApi>[0]>;
@@ -438,7 +453,7 @@ export function createAgentWorkspace({
       if (row.status === "accepted") {
         summary.acceptedSubmissionCount = Number(summary.acceptedSubmissionCount || 0) + count;
       }
-      if (row.status === "needs_review") {
+      if (row.status === "needs_review" || row.status === "pending_review") {
         summary.reviewSubmissionCount = Number(summary.reviewSubmissionCount || 0) + count;
       }
     }
@@ -738,9 +753,50 @@ export function createAgentWorkspace({
     archiveSession
   } = sessionApi;
 
+  function validateWorkspaceParent(childId: string, parentId: string, input: WorkspaceInput, reparent = false) {
+    const seen = new Set([childId]);
+    let id = parentId;
+    try {
+      while (id) {
+        visitWorkspaceAncestor(seen, id);
+        const row = selectWorkspaceRawStmt.get(id) as Parameters<typeof hydrateWorkspace>[0];
+        if (!row && id !== parentId) throw new WorkspaceParentError("Incomplete workspace ancestry.");
+        if (!row) return workspaceFailure(404, "workspace_unavailable", "Parent workspace is unavailable.");
+        if (id === parentId && !canAccessWorkspace(hydrateWorkspace(row), input)) {
+          return workspaceFailure(403, "parent_unavailable", "Parent workspace is unavailable.");
+        }
+        // Only the immediate parent requires caller access. Hidden ancestors still count toward the structural limit.
+        id = row.parent_workspace_id || "";
+      }
+    } catch (error) {
+      if (!(error instanceof WorkspaceParentError)) throw error;
+      return workspaceFailure(error.status, error.code, error.message);
+    }
+    if (reparent) {
+      const remaining = MAX_WORKSPACE_INHERITANCE_DEPTH - (seen.size - 1);
+      const exceeds = db.prepare(`WITH RECURSIVE subtree(id, depth) AS (
+        SELECT ?, 0 UNION ALL
+        SELECT w.workspace_id, s.depth + 1 FROM subtree s JOIN aw_workspaces w ON w.parent_workspace_id = s.id
+        WHERE s.depth <= ?
+      ) SELECT 1 FROM subtree WHERE depth > ? LIMIT 1`).get(childId, remaining, remaining);
+      if (exceeds) return workspaceFailure(400, "invalid_parent", "A descendant would exceed the workspace depth limit.");
+    }
+    return null;
+  }
+
+  function documentRevision(workspace: WorkspaceRecord, target: string) {
+    const { absolutePath } = resolveWorkspacePath(workspace, target, { allowDirectory: false });
+    const stat = fs.lstatSync(absolutePath, { throwIfNoEntry: false });
+    if (!stat) return null;
+    if (!stat.isFile() || stat.size > WORKSPACE_FILE_MAX_BYTES) throw new Error("Invalid document target.");
+    return sha256Buffer(fs.readFileSync(absolutePath));
+  }
+
   const recordsApi = createAgentWorkspaceRecordsApi({
     db,
     rootPath,
+    validateWorkspaceParent,
+    documentRevision,
     insertWorkspaceStmt,
     selectWorkspaceStmt,
     listWorkspacesStmt,
@@ -779,7 +835,7 @@ export function createAgentWorkspace({
     getRun,
     savePrivateState,
     submit,
-    resolveSubmission,
+    resolveSubmission: resolveSubmissionRecord,
     createArtifact,
     updateArtifactsStatus,
     createIssue,
@@ -825,6 +881,7 @@ export function createAgentWorkspace({
 
   const writeFileApi = createAgentWorkspaceFileWriteApi({
     workspaceForStorage,
+    atomic: <T>(run: () => T) => db.transaction(run).immediate(),
     resolveWorkspacePath,
     updateWorkspaceTimeStmt,
     createArtifact,
@@ -842,7 +899,15 @@ export function createAgentWorkspace({
       String(input.workspaceId || input.workspace_id || input.id || ""),
       () => method(input)
     );
-  const createWorkspaceFolder = serializeWorkspaceMutation(
+  const checkMutation = <Result>(method: (input: WorkspaceInput) => Result) =>
+    (input: WorkspaceInput = {}) => {
+      const access = workspaceForStorage(input);
+      if (!access.ok) return access;
+      return workspaceMutationDenied(access.workspace, input) ?? method(input);
+    };
+  const guardedMutation = <Result>(method: (input: WorkspaceInput) => Result) =>
+    serializeWorkspaceMutation(checkMutation(method));
+  const createWorkspaceFolder = guardedMutation(
     createWorkspaceFolderUnlocked
   );
   const uploadWorkspaceFile = serializeWorkspaceMutation(
@@ -860,6 +925,83 @@ export function createAgentWorkspace({
   const moveWorkspaceFile = serializeWorkspaceMutation(
     moveWorkspaceFileUnlocked
   );
+
+  function archiveWorkspace(workspaceId: string, options: WorkspaceInput = {}) {
+    workspaceId = workspaceId.trim();
+    return withWorkspaceMutation(workspaceId, () => {
+      const access = workspaceForStorage({ ...options, workspaceId });
+      if (!access.ok) return access;
+      if (access.workspace.status !== "archived") {
+        const denied = workspaceArchiveDenied(asObject(access.workspace.metadata).layer, options, options);
+        if (denied) return denied;
+        db.prepare(`UPDATE aw_workspaces SET status = 'archived',
+          current_generation = current_generation + 1, updated_at = ? WHERE workspace_id = ?`).run(nowIso(), workspaceId);
+      }
+      return { ok: true, workspace: projectWorkspace(hydrateWorkspace(
+        selectWorkspaceRawStmt.get(workspaceId) as Parameters<typeof hydrateWorkspace>[0]
+      ), (id) => canAccessWorkspaceId(id, options)) };
+    });
+  }
+
+  function createProposal(input: WorkspaceInput = {}) {
+    const result = submit({ ...input, type: "decisionProposal" });
+    return { ...result, proposal: result.submission, ok: Boolean(result.submission) };
+  }
+
+  const applyProposal = serializeWorkspaceMutation(async (input) => {
+    const access = workspaceForStorage(input);
+    if (!access.ok) return access;
+    if (access.workspace.status === "archived") return archivedWorkspaceFailure();
+    if (!canMaintainRules(input)) {
+      return workspaceFailure(403, "maintainer_required", "Proposal review requires maintainer authority.");
+    }
+    const workspaceId = access.workspace.workspaceId;
+    const proposalId = String(input.proposalId || input.submissionId || "").trim();
+    const current = hydrateSubmission(selectSubmissionStmt.get(proposalId) as Parameters<typeof hydrateSubmission>[0]);
+    if (!current || current.workspaceId !== workspaceId || !["canonicalChange", "decisionProposal"].includes(current.type)) {
+      return workspaceFailure(404, "proposal_not_found", "Proposal not found.");
+    }
+    if (!["pending_review", "proposed", "needs_review"].includes(current.status)) {
+      return workspaceFailure(409, "proposal_resolved", "Proposal is already resolved.");
+    }
+    const status = proposalResolution(input);
+    const accepted = status === "accepted";
+    const payload = asObject(current.payload);
+    let proposal = current;
+    let decision: ReturnType<typeof createDecision>["decision"] = null;
+    const review = (targetPath?: string, sha256?: string) => {
+      const resolved = resolveSubmissionRecord({ ...input, workspaceId, submissionId: proposalId, status }, current);
+      if (!resolved?.submission) throw new Error("Proposal changed during review.");
+      proposal = resolved.submission;
+      if (accepted) {
+        decision = createDecision({
+          workspaceId, runId: proposal.runId,
+          decisionId: stableId("proposal-decision", workspaceId, proposalId),
+          title: input.title || payload.title || payload.summary || targetPath || "Workspace proposal decision",
+          status, createdBy: input.reviewerId || input.actorUserId,
+          payload: proposalDecisionPayload(proposalId, payload, asObject(input.decision), sha256)
+        }).decision;
+        if (!decision) throw new Error("Proposal decision was not recorded.");
+      }
+    };
+    let file;
+    if (accepted && payload.targetPath) {
+      const { actorRole, canMaintainRules, allowedWorkspaceIds, canAccessAll, actorUserId, userId, subjectId, username } = input;
+      const mutation = {
+        actorRole, canMaintainRules, allowedWorkspaceIds, canAccessAll, actorUserId, userId, subjectId, username,
+        workspaceId, path: payload.targetPath, expectedSha256: payload.expectedSha256,
+        operationId: "workspace.proposal.apply"
+      };
+      const result = typeof payload.content === "string"
+        ? await writeWorkspaceFileUnlocked({ ...mutation, content: payload.content }, review)
+        : await patchWorkspaceFileUnlocked({ ...mutation, patch: payload.patch, hunks: payload.hunks }, review);
+      if (!result.ok) return result;
+      file = result.file;
+    } else {
+      db.transaction(() => review()).immediate();
+    }
+    return { ok: true, applied: accepted, status, proposal, submission: proposal, decision, file };
+  });
 
   async function workspaceRevisionForAccess(access: Extract<WorkspaceAccessResult, { ok: true }>) {
     if (!merkleState?.stateCommit?.begin || !merkleState?.stateCommit?.commit) {
@@ -1073,8 +1215,11 @@ export function createAgentWorkspace({
   }
 
   if (materializationRootAuthority) {
-    const materializationWorkspaceForStorage = (input: { workspaceId: string }) =>
-      workspaceForMaterialization(input) as WorkspaceAccessResult & { workspace: WorkspaceRecord };
+    const materializationWorkspaceForStorage = (input: { workspaceId: string }) => {
+      const access = workspaceForMaterialization(input);
+      return (access.ok ? workspaceMutationDenied(access.workspace, {}) ?? access : access) as
+        WorkspaceAccessResult & { workspace: WorkspaceRecord };
+    };
     const materializationMerkleState: MaterializationOptions["merkleState"] = merkleState || undefined;
     bindAgentWorkspaceMaterializationRootPort(
       materializationRootAuthority,
@@ -1122,10 +1267,10 @@ export function createAgentWorkspace({
     applyLocalDirectorySync: applyLocalDirectorySyncUnlocked,
     restoreWorkspaceFiles: restoreWorkspaceFilesUnlocked
   } = syncApi;
-  const applyLocalDirectorySync = serializeWorkspaceMutation(
+  const applyLocalDirectorySync = guardedMutation(
     applyLocalDirectorySyncUnlocked
   );
-  const restoreWorkspaceFiles = serializeWorkspaceMutation(
+  const restoreWorkspaceFiles = guardedMutation(
     restoreWorkspaceFilesUnlocked
   );
 
@@ -1186,13 +1331,11 @@ export function createAgentWorkspace({
     };
   }
 
-  /**
-   * Walk the parent chain upward and return an ordered array [root, ..., target].
-   * Throws if a cycle is detected.
-   */
   const contextApi = createAgentWorkspaceContextApi({
     db,
     rootPath,
+    validateWorkspaceParent,
+    resolveWorkspacePath,
     selectWorkspaceRawStmt,
     selectSessionStmt,
     canAccessWorkspace,
@@ -1222,6 +1365,10 @@ export function createAgentWorkspace({
   return {
     protocolVersion: AGENT_WORKSPACE_PROTOCOL_VERSION,
     createWorkspace,
+    archiveWorkspace,
+    createProposal,
+    applyProposal,
+    proposal: { create: createProposal, apply: applyProposal },
     deleteWorkspace,
     listWorkspaces,
     getWorkspace,
@@ -1239,10 +1386,15 @@ export function createAgentWorkspace({
     getRun,
     savePrivateState,
     submit,
-    resolveSubmission,
+    resolveSubmission: (input: WorkspaceInput = {}) => resolveSubmissionRecord(input),
     createArtifact,
     createWorkspaceFolder,
     listWorkspaceFiles,
+    listFiles: listWorkspaceFiles,
+    readFile: downloadWorkspaceFile,
+    writeFile: writeWorkspaceFile,
+    patchFile: patchWorkspaceFile,
+    uploadFile: uploadWorkspaceFile,
     workspaceFileMetadata,
     uploadWorkspaceFile,
     workspaceFileRevision,
@@ -1255,15 +1407,15 @@ export function createAgentWorkspace({
     moveWorkspaceFile,
     ...(localDirectoryApi ? {
       createLocalDirectoryMountSelection: localDirectoryApi.createLocalDirectoryMountSelection,
-      connectLocalDirectory: localDirectoryApi.connectLocalDirectory,
+      connectLocalDirectory: checkMutation(localDirectoryApi.connectLocalDirectory),
       listLocalDirectoryMounts: localDirectoryApi.listLocalDirectoryMounts,
       listLocalDirectoryItems: localDirectoryApi.listLocalDirectoryItems,
       localDirectoryItemMetadata: localDirectoryApi.localDirectoryItemMetadata,
       readLocalDirectoryFile: localDirectoryApi.readLocalDirectoryFile,
-      writeLocalDirectoryFile: localDirectoryApi.writeLocalDirectoryFile,
-      createLocalDirectoryFolder: localDirectoryApi.createLocalDirectoryFolder,
-      deleteLocalDirectoryItem: localDirectoryApi.deleteLocalDirectoryItem,
-      moveLocalDirectoryItem: localDirectoryApi.moveLocalDirectoryItem,
+      writeLocalDirectoryFile: guardedMutation(localDirectoryApi.writeLocalDirectoryFile),
+      createLocalDirectoryFolder: guardedMutation(localDirectoryApi.createLocalDirectoryFolder),
+      deleteLocalDirectoryItem: guardedMutation(localDirectoryApi.deleteLocalDirectoryItem),
+      moveLocalDirectoryItem: guardedMutation(localDirectoryApi.moveLocalDirectoryItem),
       localDirectorySyncPlan,
       applyLocalDirectorySync
     } : {}),
@@ -1290,7 +1442,7 @@ export function createAgentWorkspace({
     getWorkspaceContext,
     exportWorkspaceContextBundle,
     restoreWorkspaceContextBundle,
-    setWorkspaceParent,
+    setWorkspaceParent: db.transaction(setWorkspaceParent).immediate,
     hotSwapProfile,
     setOwnedSourceIds,
     shareWorkspace,

@@ -516,7 +516,9 @@ try {
   });
 
   await destructiveTest("gateway forwarding cannot be called through the wrong MCP outlet", async () : Promise<any> => {
-    const token: any = await createGrant("verify-gateway-outlet-mismatch", ["meshrix.gateway.read", "meshrix.gateway.write"]);
+    const token: any = await createGrant("verify-gateway-outlet-mismatch", ["meshrix.gateway.read", "meshrix.gateway.write"], {
+      resources: { mode: "unrestricted" }
+    });
     const payload: any = await callMcp(token, "meshrix.discovery", "meshrix.gateway.forward", {
       serviceId: SERVICE_ID,
       operationKey: "echo",
@@ -534,7 +536,9 @@ try {
   });
 
   await test("MCP gateway forwarding reaches fixture and records audit metrics", async () : Promise<any> => {
-    const token: any = await createGrant("verify-gateway-forward", ["meshrix.gateway.read", "meshrix.gateway.write", "meshrix.gateway.maintain"]);
+    const token: any = await createGrant("verify-gateway-forward", ["meshrix.gateway.read", "meshrix.gateway.write", "meshrix.gateway.maintain"], {
+      resources: { mode: "unrestricted" }
+    });
     const before: any = fixtureState.echoCount;
     const mcpPayload: any = await callMcp(token, "meshrix.gateway", "meshrix.gateway.forward", {
       serviceId: SERVICE_ID,
@@ -570,7 +574,9 @@ try {
   });
 
   await test("MCP gateway can call JSON-RPC upstream with sensitive body redaction", async () : Promise<any> => {
-    const token: any = await createGrant("verify-gateway-json-rpc", ["meshrix.gateway.read", "meshrix.gateway.write"]);
+    const token: any = await createGrant("verify-gateway-json-rpc", ["meshrix.gateway.read", "meshrix.gateway.write"], {
+      resources: { mode: "unrestricted" }
+    });
     const before: any = fixtureState.jsonRpcCount;
     const mcpPayload: any = await callMcp(token, "meshrix.gateway", "meshrix.gateway.forward", {
       serviceId: SERVICE_ID,
@@ -780,6 +786,7 @@ try {
 
   await destructiveTest("concurrent MCP forwarding is isolated and counted", async () : Promise<any> => {
     const token: any = await createGrant("verify-gateway-concurrent", ["meshrix.gateway.read", "meshrix.gateway.write"], {
+      resources: { mode: "unrestricted" },
       maxConcurrentEffects: 64
     });
     const before: any = fixtureState.concurrentCount;

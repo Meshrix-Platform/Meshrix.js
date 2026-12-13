@@ -16,9 +16,20 @@ import {
   compactRun,
   compactSubmission,
   compactWorkspaceLayer,
+  DOCUMENT_SECTION_MAX_BYTES,
+  DOCUMENT_SECTION_MAX_FILES,
+  WORKSPACE_FILE_MAX_BYTES,
+  type WorkspaceDocument,
+  isDocumentText,
+  sha256Buffer,
   decodeWorkspaceContextBundle,
   hydrateSession,
   hydrateWorkspace,
+  archivedWorkspaceFailure,
+  inheritedDocumentPrefix,
+  workspaceMutationDenied,
+  visitWorkspaceAncestor,
+  type workspaceFailure,
   projectWorkspace,
   nowIso,
   normalizeText,
@@ -49,6 +60,7 @@ type Workspace = NonNullable<ReturnType<typeof hydrateWorkspace>>;
 interface GatewayScope { includeSourceIds: string[]; excludeSourceIds: string[] }
 export interface WorkspaceProfile extends JsonRecord { contextProfileId: string; toolGrantId: string; modelAlias: string; gatewayScope: GatewayScope }
 export interface WorkspaceContext extends JsonRecord {
+  inheritedRules: WorkspaceDocument[];
   protocolVersion: string; workspaceId: string; currentGeneration: number;
   chainGenerations: Array<{ workspaceId: string; generation: number }>;
   contextFingerprint: string; inheritanceChain: Array<{ workspaceId: string; title: string }>;
@@ -56,6 +68,8 @@ export interface WorkspaceContext extends JsonRecord {
 }
 interface WorkspaceAccess { canAccessAll?: boolean; [key: string]: unknown }
 export interface ContextBundle extends JsonRecord {
+  inheritedRules: WorkspaceDocument[];
+  workingContextDocuments: WorkspaceDocument[];
   bundleVersion: string; generatedAt: string; context: WorkspaceContext; resolvedProfile: WorkspaceProfile;
   recent: { runs: unknown[]; submissions: unknown[]; artifacts: unknown[]; issues: unknown[]; decisions: unknown[]; privateStates: unknown[] };
   handoffMarkdown?: unknown;
@@ -86,36 +100,52 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
   const source = asObject(dependencies);
   const db = database(source.db);
   const rootPath = String(source.rootPath || "");
+  const resolvePath = provider<(workspace: Workspace, path: string, options: JsonRecord) => { absolutePath: string }>(
+    source.resolveWorkspacePath, "resolveWorkspacePath"
+  );
   const selectWorkspaceRawStmt = statement<WorkspaceRow>(source.selectWorkspaceRawStmt, "selectWorkspaceRawStmt");
   const selectSessionStmt = statement<SessionRow>(source.selectSessionStmt, "selectSessionStmt");
   const canAccessWorkspace = provider<(workspace: Workspace | null, options: JsonRecord) => boolean>(source.canAccessWorkspace, "canAccessWorkspace");
   const canAccessWorkspaceId = provider<(workspaceId: string, options: JsonRecord) => boolean>(source.canAccessWorkspaceId, "canAccessWorkspaceId");
   const workspaceAccess = provider<(options: JsonRecord) => WorkspaceAccess>(source.workspaceAccess, "workspaceAccess");
+  const validateWorkspaceParent = provider<(
+    childId: string, parentId: string, input: JsonRecord, reparent: boolean
+  ) => ReturnType<typeof workspaceFailure> | null>(source.validateWorkspaceParent, "validateWorkspaceParent");
   const getWorkspace = provider<(options: JsonRecord) => JsonRecord | null>(source.getWorkspace, "getWorkspace");
   const createRun = provider<(input: JsonRecord) => unknown>(source.createRun, "createRun");
   const createArtifact = provider<(input: JsonRecord) => unknown>(source.createArtifact, "createArtifact");
 
-  function resolveWorkspaceChain(workspaceId?: unknown, _seen = new Set<unknown>()): Workspace[] {
-    if (_seen.has(workspaceId)) {
-      throw new Error(`工作空间继承链存在循环: ${Array.from(_seen).join(" → ")} → ${workspaceId}`);
+  function visibleWorkspace(ws: Workspace | null, options: JsonRecord) {
+    return projectWorkspace(ws, (id) => canAccessWorkspaceId(id, options));
+  }
+
+  function readChain(workspaceId: unknown, options: JsonRecord): Workspace[] {
+    const seen = new Set<string>();
+    const chain: Workspace[] = [];
+    let id = String(workspaceId || "");
+    while (id) {
+      const ws = hydrateWorkspace(selectWorkspaceRawStmt.get(id));
+      if (!ws || !canAccessWorkspace(ws, options)) break;
+      visitWorkspaceAncestor(seen, id);
+      chain.push(ws);
+      id = ws.parentWorkspaceId || "";
     }
-    _seen.add(workspaceId);
-    const row = selectWorkspaceRawStmt.get(workspaceId);
-    if (!row) return [];
-    const ws = hydrateWorkspace(row);
-    if (!ws) return [];
-    const ancestors = ws.parentWorkspaceId
-      ? resolveWorkspaceChain(ws.parentWorkspaceId, _seen)
-      : [];
-    return [...ancestors, ws];
+    return chain.reverse();
+  }
+
+  function resolveWorkspaceChain(workspaceId?: unknown, options: JsonRecord = {}) {
+    return readChain(workspaceId, options).map((ws) => visibleWorkspace(ws, options)!);
   }
 
   /**
    * Walk the chain root→target, merge profiles: child overrides parent scalars.
    * gatewayScope arrays are merged using + / - notation.
    */
-  function resolveWorkspaceProfile(workspaceId?: unknown): WorkspaceProfile {
-    const chain = resolveWorkspaceChain(workspaceId);
+  function resolveWorkspaceProfile(workspaceId?: unknown, options: JsonRecord = {}): WorkspaceProfile {
+    return profileForChain(readChain(workspaceId, options));
+  }
+
+  function profileForChain(chain: Workspace[]): WorkspaceProfile {
     const merged: WorkspaceProfile = {
       contextProfileId: "",
       toolGrantId: "",
@@ -155,11 +185,13 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
    *
    * @returns {string[]} distinct source IDs
    */
-  function resolveWorkspaceSourceIds(workspaceId?: unknown, _visited = new Set<unknown>()): string[] {
+  function resolveWorkspaceSourceIds(workspaceId?: unknown, options: JsonRecord = {}, _visited = new Set<unknown>()): string[] {
     if (_visited.has(workspaceId)) return [];  // break cycles in shared graph
     _visited.add(workspaceId);
+    return sourcesForChain(readChain(workspaceId, options), options, _visited);
+  }
 
-    const chain = resolveWorkspaceChain(workspaceId);
+  function sourcesForChain(chain: Workspace[], options: JsonRecord, _visited: Set<unknown>) {
     const sourceSet = new Set<string>();
     const excludeSet = new Set<string>();
 
@@ -179,7 +211,7 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
     const target = chain[chain.length - 1];
     if (target) {
       for (const sharedId of asArray(target.accessibleWorkspaceIds)) {
-        for (const id of resolveWorkspaceSourceIds(sharedId, _visited)) {
+        for (const id of resolveWorkspaceSourceIds(sharedId, options, _visited)) {
           sourceSet.add(id);
         }
       }
@@ -188,24 +220,73 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
     return Array.from(sourceSet);
   }
 
+  function collectDocuments(workspaces: Workspace[], options: JsonRecord, inherited: boolean) {
+    const documents: WorkspaceDocument[] = [];
+    let remaining = DOCUMENT_SECTION_MAX_BYTES;
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    for (const workspace of workspaces) {
+      if (!canAccessWorkspace(workspace, options)) continue;
+      const prefix = inherited ? inheritedDocumentPrefix(asObject(workspace.metadata).layer) : "";
+      if (prefix === null) continue;
+      function visit(folder: string): void {
+        let entries: fs.Dirent[];
+        try {
+          const dir = resolvePath(workspace, folder, { allowEmpty: true, requireExisting: true, allowFile: false });
+          entries = fs.readdirSync(dir.absolutePath, { withFileTypes: true });
+        } catch {
+          return;
+        }
+        for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+          if (documents.length >= DOCUMENT_SECTION_MAX_FILES || !remaining) return;
+          if (entry.name.startsWith(".") || entry.isSymbolicLink()) continue;
+          const relative = folder ? `${folder}/${entry.name}` : entry.name;
+          if (entry.isDirectory()) {
+            visit(relative);
+            continue;
+          }
+          if (!entry.isFile()) continue;
+          try {
+            const { absolutePath } = resolvePath(workspace, relative, { requireExisting: true, allowDirectory: false });
+            const stat = fs.lstatSync(absolutePath);
+            if (!stat.isFile() || stat.size > Math.min(remaining, WORKSPACE_FILE_MAX_BYTES)) continue;
+            const bytes = fs.readFileSync(absolutePath);
+            const content = decoder.decode(bytes);
+            if (!isDocumentText(content)) continue;
+            documents.push({
+              workspaceId: workspace.workspaceId, workspaceTitle: workspace.title, path: relative,
+              sha256: sha256Buffer(bytes), content, updatedAt: stat.mtime.toISOString()
+            });
+            remaining -= bytes.length;
+          } catch {
+            // Unreadable, non-UTF-8 or concurrently removed files are not handoff documents.
+          }
+        }
+      }
+      visit(prefix.replace(/\/$/, ""));
+    }
+    return documents;
+  }
+
   /**
    * Return the fully-resolved runtime context for an agent operating in this workspace.
    * This is the single call an agent needs to set up its gateway context scope, context,
    * tool grant, and model routing.
    */
   function getWorkspaceContext(workspaceId?: unknown, value: unknown = {}): WorkspaceContext | null {
+    return contextSnapshot(workspaceId, value)?.context ?? null;
+  }
+
+  function contextSnapshot(workspaceId: unknown, value: unknown) {
     const options = asObject(value);
     const resolvedWorkspaceId = String(workspaceId || "");
-    const targetRow = selectWorkspaceRawStmt.get(resolvedWorkspaceId);
-    if (!canAccessWorkspace(hydrateWorkspace(targetRow), options)) {
-      return null;
-    }
-    const chain = resolveWorkspaceChain(resolvedWorkspaceId);
+    const chain = readChain(resolvedWorkspaceId, options);
     if (chain.length === 0) return null;
-    const profile = resolveWorkspaceProfile(resolvedWorkspaceId);
-    const sourceIds = resolveWorkspaceSourceIds(resolvedWorkspaceId);
+    const profile = profileForChain(chain);
+    const sourceIds = sourcesForChain(chain, options, new Set([resolvedWorkspaceId]));
     const target = chain[chain.length - 1];
-    return {
+    const inheritedRules = collectDocuments(chain.slice(0, -1), options, true);
+    const context: WorkspaceContext = {
+      inheritedRules,
       protocolVersion: AGENT_WORKSPACE_PROTOCOL_VERSION,
       workspaceId: resolvedWorkspaceId,
       sharingMode: "team-shared",
@@ -218,7 +299,8 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
         "workspace-context",
         chain.map((ws) => `${ws.workspaceId}:${ws.currentGeneration}`).join("|"),
         stringifyJson(profile),
-        sourceIds.join("|")
+        sourceIds.join("|"),
+        ...inheritedRules.map(({ workspaceId, path, sha256 }) => stringifyJson([workspaceId, path, sha256]))
       ),
       inheritanceChain: chain.map((ws) => ({
         workspaceId: ws.workspaceId,
@@ -229,6 +311,7 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
       toolGrantId: profile.toolGrantId,
       modelAlias: profile.modelAlias,
     };
+    return { context, chain, profile };
   }
 
   function getSessionContext(sessionId?: unknown, value: unknown = {}) {
@@ -283,20 +366,21 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
 
   function exportWorkspaceContextBundle(workspaceId?: unknown, value: unknown = {}) {
     const options = asObject(value);
-    const context = getWorkspaceContext(workspaceId, options);
-    if (!context) {
+    const resolved = contextSnapshot(workspaceId, options);
+    if (!resolved) {
       return null;
     }
+    const { context, chain, profile } = resolved;
     const includePrivate = options.includePrivate === true;
     const includeBundle = options.includeBundle !== false;
     const compress = options.compress !== false;
     const maxItems = boundedInteger(options.maxItems, 12, 1, 100);
     const contentPreviewChars = boundedInteger(options.contentPreviewChars, 600, 0, 4000);
     const snapshot = getWorkspace({
+      ...options,
       workspaceId,
-      actorUserId: options.actorUserId,
-      canAccessAll: options.canAccessAll,
       includePrivate,
+      includeLocks: false,
       includeRunDetails: false,
       runLimit: maxItems,
       submissionLimit: maxItems,
@@ -308,16 +392,17 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
     if (!snapshot) {
       return null;
     }
-    const chain = resolveWorkspaceChain(workspaceId);
     const bundle: ContextBundle = {
+      inheritedRules: context.inheritedRules,
+      workingContextDocuments: collectDocuments(chain.slice(-1), options, false),
       protocolVersion: AGENT_WORKSPACE_PROTOCOL_VERSION,
       bundleVersion: AGENT_WORKSPACE_CONTEXT_BUNDLE_VERSION,
       generatedAt: nowIso(),
       workspace: compactWorkspaceLayer(asObject(snapshot.workspace)),
       summary: asObject(snapshot.summary),
       context,
-      resolvedProfile: resolveWorkspaceProfile(workspaceId),
-      inheritanceChain: chain.map(compactWorkspaceLayer),
+      resolvedProfile: profile,
+      inheritanceChain: chain.map((ws) => compactWorkspaceLayer(visibleWorkspace(ws, options)!)),
       options: {
         includePrivate,
         maxItems,
@@ -350,6 +435,7 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
       currentGeneration: context.currentGeneration,
       contextFingerprint: context.contextFingerprint,
       bundleHash: stableHash("workspace-context-bundle", jsonText),
+      inheritedRules: includeBundle ? context.inheritedRules : undefined,
       restoreEvidence: {
         chainGenerations: context.chainGenerations,
         gatewaySourceCount: asArray(context.gatewaySourceIds).length,
@@ -386,9 +472,12 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
       return { ok: false, error: "工作空间不存在" };
     }
     const targetWorkspace = hydrateWorkspace(targetRow);
-    if (!canAccessWorkspace(targetWorkspace, options)) {
+    if (!targetWorkspace || !canAccessWorkspace(targetWorkspace, options)) {
       return { ok: false, error: "工作空间不可访问" };
     }
+
+    const denied = workspaceMutationDenied(targetWorkspace, options);
+    if (denied) return denied;
 
     let bundle: JsonRecord;
     try {
@@ -423,7 +512,7 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
     const requestedRestoredSourceIds = uniqueStrings(asArray(context.gatewaySourceIds).length
       ? asArray(context.gatewaySourceIds)
       : asArray(profileGatewayScope.includeSourceIds));
-    const currentlyAccessibleSourceIds = new Set(resolveWorkspaceSourceIds(targetWorkspaceId));
+    const currentlyAccessibleSourceIds = new Set(resolveWorkspaceSourceIds(targetWorkspaceId, options));
     const access = workspaceAccess(options);
     const canImportRequestedSourceIds = access.canAccessAll === true;
     const restoredSourceIds = canImportRequestedSourceIds
@@ -511,7 +600,7 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
       protocolVersion: AGENT_WORKSPACE_PROTOCOL_VERSION,
       bundleVersion: AGENT_WORKSPACE_CONTEXT_BUNDLE_VERSION,
       ok: true,
-      workspace: projectWorkspace(hydrateWorkspace(selectWorkspaceRawStmt.get(targetWorkspaceId))),
+      workspace: visibleWorkspace(hydrateWorkspace(selectWorkspaceRawStmt.get(targetWorkspaceId)), options),
       restoredContext: getWorkspaceContext(targetWorkspaceId, options),
       source: {
         workspaceId: sourceWorkspace.workspaceId || context.workspaceId || "",
@@ -535,34 +624,19 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
     const childId = String(childValue || "");
     const parentId = String(parentValue || "");
     const options = asObject(optionValue);
-    if (!selectWorkspaceRawStmt.get(childId)) {
-      return { ok: false, error: "子工作空间不存在" };
-    }
-    if (!canAccessWorkspaceId(childId, options)) {
-      return { ok: false, error: "工作空间不可访问" };
-    }
+    const child = hydrateWorkspace(selectWorkspaceRawStmt.get(childId));
+    if (!child) return { ok: false, error: "工作空间不存在" };
+    if (!canAccessWorkspace(child, options)) return { ok: false, error: "工作空间不可访问" };
+    if (child.status === "archived") return archivedWorkspaceFailure();
     if (parentId) {
-      if (!selectWorkspaceRawStmt.get(parentId)) {
-        return { ok: false, error: "父工作空间不存在" };
-      }
-      if (!canAccessWorkspaceId(parentId, options)) {
-        return { ok: false, error: "父工作空间不可访问" };
-      }
-      try {
-        resolveWorkspaceChain(parentId);
-      } catch {
-        return { ok: false, error: "设置会导致继承链循环" };
-      }
-      const chainOfParent = resolveWorkspaceChain(parentId);
-      if (chainOfParent.some((ws) => ws.workspaceId === childId)) {
-        return { ok: false, error: "设置会导致继承链循环" };
-      }
+      const denied = validateWorkspaceParent(childId, parentId, options, true);
+      if (denied) return denied;
     }
     const ts = nowIso();
     db.prepare(
       "UPDATE aw_workspaces SET parent_workspace_id = ?, current_generation = current_generation + 1, updated_at = ? WHERE workspace_id = ?"
     ).run(parentId || null, ts, childId);
-    return { ok: true, workspace: projectWorkspace(hydrateWorkspace(selectWorkspaceRawStmt.get(childId))) };
+    return { ok: true, workspace: visibleWorkspace(hydrateWorkspace(selectWorkspaceRawStmt.get(childId)), options) };
   }
 
   function hotSwapProfile(workspaceValue?: unknown, patchValue: unknown = {}, optionValue: unknown = {}) {
@@ -576,6 +650,7 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
     }
     const existing = hydrateWorkspace(row);
     if (!existing) return { ok: false, error: "工作空间不存在" };
+    if (existing.status === "archived") return archivedWorkspaceFailure();
     const existingProfile = asObject(existing.profile);
 
     const newProfile: JsonRecord = {
@@ -593,7 +668,7 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
     ).run(stringifyJson(newProfile), ts, workspaceId);
 
     const updated = hydrateWorkspace(selectWorkspaceRawStmt.get(workspaceId));
-    return { ok: true, workspace: projectWorkspace(updated), newGeneration: updated?.currentGeneration || 0 };
+    return { ok: true, workspace: visibleWorkspace(updated, options), newGeneration: updated?.currentGeneration || 0 };
   }
 
   function setOwnedSourceIds(workspaceValue?: unknown, sourceIds?: unknown, optionValue: unknown = {}) {
@@ -604,12 +679,13 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
     if (!canAccessWorkspace(hydrateWorkspace(row), options)) {
       return { ok: false, error: "工作空间不可访问" };
     }
+    if (row.status === "archived") return archivedWorkspaceFailure();
     const unique = uniqueStrings(asArray(sourceIds));
     const ts = nowIso();
     db.prepare(
       "UPDATE aw_workspaces SET owned_source_ids_json = ?, current_generation = current_generation + 1, updated_at = ? WHERE workspace_id = ?"
     ).run(stringifyJson(unique), ts, workspaceId);
-    return { ok: true, workspace: projectWorkspace(hydrateWorkspace(selectWorkspaceRawStmt.get(workspaceId))) };
+    return { ok: true, workspace: visibleWorkspace(hydrateWorkspace(selectWorkspaceRawStmt.get(workspaceId)), options) };
   }
 
   function shareWorkspace(sourceValue?: unknown, targetValue?: unknown, optionValue: unknown = {}) {
@@ -625,14 +701,15 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
     if (sourceId === targetId) return { ok: false, error: "不能共享给自身" };
     const target = hydrateWorkspace(targetRow);
     if (!target) return { ok: false, error: "目标工作空间不存在" };
+    if (target.status === "archived") return archivedWorkspaceFailure();
     const existing = new Set(uniqueStrings(asArray(target.accessibleWorkspaceIds)));
-    if (existing.has(sourceId)) return { ok: true, workspace: projectWorkspace(target), alreadyShared: true };
+    if (existing.has(sourceId)) return { ok: true, workspace: visibleWorkspace(target, options), alreadyShared: true };
     existing.add(sourceId);
     const ts = nowIso();
     db.prepare(
       "UPDATE aw_workspaces SET accessible_workspace_ids_json = ?, current_generation = current_generation + 1, updated_at = ? WHERE workspace_id = ?"
     ).run(JSON.stringify([...existing]), ts, targetId);
-    return { ok: true, workspace: projectWorkspace(hydrateWorkspace(selectWorkspaceRawStmt.get(targetId))) };
+    return { ok: true, workspace: visibleWorkspace(hydrateWorkspace(selectWorkspaceRawStmt.get(targetId)), options) };
   }
 
   function unshareWorkspace(sourceValue?: unknown, targetValue?: unknown, optionValue: unknown = {}) {
@@ -646,16 +723,17 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
     }
     const target = hydrateWorkspace(targetRow);
     if (!target) return { ok: false, error: "目标工作空间不存在" };
+    if (target.status === "archived") return archivedWorkspaceFailure();
     const accessibleWorkspaceIds = uniqueStrings(asArray(target.accessibleWorkspaceIds));
     const updated = accessibleWorkspaceIds.filter((id) => id !== sourceId);
     if (updated.length === accessibleWorkspaceIds.length) {
-      return { ok: true, workspace: projectWorkspace(target), wasShared: false };
+      return { ok: true, workspace: visibleWorkspace(target, options), wasShared: false };
     }
     const ts = nowIso();
     db.prepare(
       "UPDATE aw_workspaces SET accessible_workspace_ids_json = ?, current_generation = current_generation + 1, updated_at = ? WHERE workspace_id = ?"
     ).run(JSON.stringify(updated), ts, targetId);
-    return { ok: true, workspace: projectWorkspace(hydrateWorkspace(selectWorkspaceRawStmt.get(targetId))), wasShared: true };
+    return { ok: true, workspace: visibleWorkspace(hydrateWorkspace(selectWorkspaceRawStmt.get(targetId)), options), wasShared: true };
   }
 
   function deleteWorkspace(workspaceValue?: unknown, optionValue: unknown = {}) {
@@ -666,6 +744,8 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
     if (!workspace || !canAccessWorkspace(workspace, options)) {
       return { ok: false, error: "工作空间不存在或无权限" };
     }
+    const denied = workspaceMutationDenied(workspace, options);
+    if (denied) return denied;
     const foldersRoot = path.resolve(rootPath || "", "folders");
     const fsPath = path.resolve(workspace.fsPath || "");
     const relativeWorkspacePath = path.relative(foldersRoot, fsPath);
@@ -693,7 +773,7 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
     try {
       db.transaction((): void => {
       const sharedRows = statement<SharedWorkspaceRow>(db.prepare(
-        "SELECT workspace_id, accessible_workspace_ids_json FROM aw_workspaces WHERE workspace_id <> ?"
+        "SELECT workspace_id, accessible_workspace_ids_json FROM aw_workspaces WHERE workspace_id <> ? AND status <> 'archived'"
       ), "sharedWorkspaceRows").all(workspaceId);
       const updateShared = db.prepare(
         "UPDATE aw_workspaces SET accessible_workspace_ids_json = ?, current_generation = current_generation + 1, updated_at = ? WHERE workspace_id = ?"
@@ -704,7 +784,7 @@ export function createAgentWorkspaceContextApi(dependencies: unknown = {}) {
         if (next.length !== current.length) updateShared.run(JSON.stringify(next), nowIso(), row.workspace_id);
       }
       db.prepare(
-        "UPDATE aw_workspaces SET parent_workspace_id = NULL, current_generation = current_generation + 1, updated_at = ? WHERE parent_workspace_id = ?"
+        "UPDATE aw_workspaces SET parent_workspace_id = NULL, current_generation = current_generation + 1, updated_at = ? WHERE parent_workspace_id = ? AND status <> 'archived'"
       ).run(nowIso(), workspaceId);
       db.prepare("DELETE FROM aw_session_events WHERE workspace_id = ?").run(workspaceId);
       db.prepare("DELETE FROM aw_sessions WHERE workspace_id = ?").run(workspaceId);

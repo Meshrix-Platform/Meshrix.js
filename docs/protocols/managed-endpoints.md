@@ -120,6 +120,17 @@ ManagedWorkspace = {
 All mutations are replay-safe. `requestId` idempotently identifies a
 submission; `leaseId`+`leaseSeq` fence every worker mutation.
 
+`taskId` is deterministic for a new admission: `mtask_` followed by the
+lowercase hexadecimal SHA-256 digest of the exact UTF-8 byte sequence formed by
+concatenating `"meshrix-managed-endpoint:v1:task-id\0"`, `tenantId`, `"\0"`,
+`organizationId`, `"\0"` and `requestId`. The scoped idempotency tuple is
+therefore signable before submission, while existing tasks allocated before
+this rule remain valid opaque identities. Implementations expose the same
+derivation in their own implementation language; they must not substitute a
+random or server-local identity for new admissions. Contract vector:
+`(tenant_example, org_example, req_example_001)` maps to
+`mtask_28ee5adb2d12d451a6fadb1a4f254b590f852d33bc5765e96841ed1d424d7bae`.
+
 ```
 member:  endpoints.tasks.submit ──► queued (per-endpoint queue)
 worker:  endpoints.worker.poll ──► assignment{taskId, leaseId, leaseSeq,
@@ -183,7 +194,9 @@ Normative properties:
 - **Verification is the device's.** Which `keyId` values to trust,
   whether a signature is required, and what `payload` claims are all
   evaluated on the device — against the organization's signature policy
-  sheet — never by the server.
+  sheet — never by the server. Because newly admitted task identities are
+  deterministic, a device-recognized payload vocabulary can commit to the
+  exact `taskId` before submission.
 
 ## Signature policy sheet
 

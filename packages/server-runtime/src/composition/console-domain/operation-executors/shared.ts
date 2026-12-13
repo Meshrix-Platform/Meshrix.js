@@ -299,13 +299,21 @@ export function arrayOfStrings(value?: any) : any {
     : [];
 }
 
-export function workspaceAccessOptions(authSession: any = null) : any {
+export function workspaceActor({ actorUserId, actorRole, canMaintainRules }: Record<string, any>) {
+  return { actorId: actorUserId, role: actorRole, canMaintainRules };
+}
+
+export function workspaceAccessOptions(authSession: any = null, requestedRole?: unknown) : any {
   const user: any = authSession?.user || {};
   const scopes: any = [
     ...(Array.isArray(user.scopes) ? user.scopes : []),
     ...(Array.isArray(authSession?.scopes) ? authSession.scopes : [])
   ].map((scope?: any) : any => String(scope || "").trim()).filter(Boolean);
   const roleId: any = String(user.roleId || user.role || "").trim();
+  // A request may narrow an authenticated role but cannot grant itself rule authority.
+  const roles = [authSession?.actorRole, user.actorRole, roleId, requestedRole];
+  const actorRole = roles.includes("verifier") ? "verifier" : roles.includes("worker") ? "worker"
+    : String(authSession?.actorRole || user.actorRole || roleId);
   const canAccessAll: any = (
     roleId === "owner" ||
     scopes.includes("auth:admin") ||
@@ -317,6 +325,9 @@ export function workspaceAccessOptions(authSession: any = null) : any {
     subjectId: String(user.subjectId || "").trim(),
     username: String(user.username || "").trim(),
     roleId,
+    actorRole,
+    canMaintainRules: user.canMaintainRules === true || authSession?.canMaintainRules === true ||
+      scopes.includes("workspace:maintain"),
     scopes,
     allowedWorkspaceIds: arrayOfStrings(user.allowedWorkspaceIds || user.workspaceIds),
     canAccessAll,

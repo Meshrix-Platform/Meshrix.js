@@ -241,6 +241,7 @@ export const STORAGE_WORKSPACE_OPERATION_DEFINITIONS: readonly any[] = Object.fr
         properties: {
           title: { type: "string" },
           objective: { type: "string" },
+          status: { type: "string", enum: ["active", "archived"] },
           metadata: { type: "object" },
           parentWorkspaceId: { type: "string" }
         }
@@ -296,6 +297,37 @@ export const STORAGE_WORKSPACE_OPERATION_DEFINITIONS: readonly any[] = Object.fr
         pathParams: { workspaceId: ["workspace-id", "id"] }
       },
       requiredScopes: ["workspace:read"]
+    },
+{
+      id: "agent_workspaces.archive",
+      feature: "agent_workspace",
+      label: "归档智能体共享工作空间",
+      target: { controller: "system", method: "handleArchiveAgentWorkspace" },
+      http: {
+        method: "POST",
+        path: "/api/agent-workspaces/:workspaceId/archive",
+        params: [{ name: "workspaceId", aliases: ["workspace-id", "id"], required: true }]
+      },
+      rpc: {
+        method: "agent_workspaces.archive",
+        body: "params",
+        params: [{ name: "workspaceId", aliases: ["workspace-id", "id"], required: true }]
+      },
+      cli: {
+        command: ["agent-workspaces", "archive"],
+        usage: "agent-workspaces archive --id WORKSPACE_ID [--body archive.json]",
+        pathParams: { workspaceId: ["workspace-id", "id"] }
+      },
+      requiredScopes: ["workspace:maintain"],
+      inputSchema: {
+        type: "object",
+        required: ["workspaceId"],
+        properties: {
+          workspaceId: { type: "string" },
+          forceRulesArchive: { type: "boolean" },
+          force_rules_archive: { type: "boolean" }
+        }
+      }
     },
 {
       id: "agent_workspaces.delete",

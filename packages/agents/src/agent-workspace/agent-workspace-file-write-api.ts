@@ -14,6 +14,10 @@ import {
   normalizeSha256,
   normalizeWorkspaceRelativePath,
   nowIso,
+  expectedRevision,
+  patchFailure,
+  revisionConflict,
+  workspaceMutationDenied,
   sha256Buffer,
   stableHash,
   stripExecutableMode,
@@ -25,6 +29,15 @@ interface Workspace extends JsonRecord { workspaceId: string; fsPath?: string }
 interface WorkspaceAccessSuccess { ok: true; workspace: Workspace }
 export interface WorkspaceAccessFailure extends JsonRecord { ok: false }
 type WorkspaceAccess = WorkspaceAccessSuccess | WorkspaceAccessFailure;
+type Review = (path: string, sha256: string) => void;
+
+function cleanupFile(action: () => void) {
+  try {
+    action();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+}
 interface ResolvedWorkspacePath { relativePath: string; absolutePath: string }
 interface Statement { run(...parameters: unknown[]): unknown }
 interface FileMutation { action: "put" | "delete"; key: string; valueRef?: string; metadata?: JsonRecord }
@@ -81,6 +94,7 @@ export function createAgentWorkspaceFileWriteApi(dependencies: unknown = {}) {
   const resolveWorkspacePathProvider = provider<(workspace: Workspace, relativePath: string) => unknown>(source.resolveWorkspacePath, "resolveWorkspacePath");
   const updateWorkspaceTimeStmt = statement(source.updateWorkspaceTimeStmt);
   const createArtifact = provider<(input: JsonRecord) => unknown>(source.createArtifact, "createArtifact");
+  const atomic = provider<(run: () => WorkspaceAccessFailure | null) => WorkspaceAccessFailure | null>(source.atomic, "atomic");
   const fileStateApi = fileState(source.fileStateApi);
   const {
     decodeWorkspaceFileContent,
@@ -92,14 +106,15 @@ export function createAgentWorkspaceFileWriteApi(dependencies: unknown = {}) {
     captureWorkspaceFilePreimage
   } = fileStateApi;
 
-  function workspaceForStorage(input: JsonRecord): WorkspaceAccess {
+  function workspaceForStorage(input: JsonRecord, review?: Review): WorkspaceAccess {
     const access = asObject(workspaceForStorageProvider(input));
     if (access.ok !== true) return { ...access, ok: false };
     const workspace = asObject(access.workspace);
     if (typeof workspace.workspaceId !== "string" || !workspace.workspaceId) {
       throw new TypeError("Workspace storage access did not return a valid workspace.");
     }
-    return { ok: true, workspace: { ...workspace, workspaceId: workspace.workspaceId } };
+    const denied = workspaceMutationDenied(workspace, input, typeof review === "function");
+    return denied ?? { ok: true, workspace: { ...workspace, workspaceId: workspace.workspaceId } };
   }
 
   function resolveWorkspacePath(workspace: Workspace, relativePath: string): ResolvedWorkspacePath {
@@ -140,6 +155,61 @@ export function createAgentWorkspaceFileWriteApi(dependencies: unknown = {}) {
       }
     };
     visit(sourceAbsolutePath, "");
+  }
+
+  function publishDocument(input: JsonRecord, resolved: ResolvedWorkspacePath, bytes: Buffer, review?: Review, base?: string) {
+    const { absolutePath, relativePath } = resolved;
+    const directory = path.dirname(absolutePath);
+    const staged = path.join(directory, `.document-${crypto.randomUUID()}`);
+    const backup = `${staged}.before`;
+    let staging = false;
+    let saved = false;
+    let published = false;
+    try {
+      return atomic(() => {
+        const current = workspaceForStorage(input, review);
+        if (!current.ok) return current;
+        if (resolveWorkspacePath(current.workspace, relativePath).absolutePath !== absolutePath) {
+          return { ok: false, status: 409, error: "Workspace directory changed before commit." };
+        }
+        const exists = fs.existsSync(absolutePath);
+        const expected = base ?? expectedRevision(input);
+        if (expected !== undefined) {
+          const stale = revisionConflict(expected, exists ? sha256Buffer(fs.readFileSync(absolutePath)) : null);
+          if (stale) return stale;
+        }
+        if (exists && input.overwrite === false) return { ok: false, status: 409, error: "文件已存在。" };
+        fs.mkdirSync(directory, { recursive: true });
+        const fd = fs.openSync(staged, "wx", 0o600);
+        staging = true;
+        try {
+          fs.writeFileSync(fd, bytes);
+        } finally {
+          fs.closeSync(fd);
+        }
+        // A rename publishes complete bytes. Keep the preimage until SQLite commits the review.
+        if (review && exists) {
+          fs.linkSync(absolutePath, backup);
+          saved = true;
+        }
+        review?.(relativePath, sha256Buffer(bytes));
+        updateWorkspaceTimeStmt.run(nowIso(), current.workspace.workspaceId);
+        fs.renameSync(staged, absolutePath);
+        published = true;
+        return null;
+      });
+    } catch (error) {
+      if (published && review) {
+        if (saved) {
+          saved = false;
+          cleanupFile(() => fs.renameSync(backup, absolutePath));
+        } else cleanupFile(() => fs.unlinkSync(absolutePath));
+      }
+      throw error;
+    } finally {
+      if (staging && !published) cleanupFile(() => fs.unlinkSync(staged));
+      if (saved) cleanupFile(() => fs.unlinkSync(backup));
+    }
   }
 
   async function uploadWorkspaceFile(value: unknown = {}) {
@@ -192,10 +262,8 @@ export function createAgentWorkspaceFileWriteApi(dependencies: unknown = {}) {
       access.workspace,
       [resolved.relativePath]
     );
-    fs.mkdirSync(path.dirname(resolved.absolutePath), { recursive: true });
-    fs.writeFileSync(resolved.absolutePath, contentBuffer);
-    stripExecutableMode(resolved.absolutePath);
-    updateWorkspaceTimeStmt.run(nowIso(), access.workspace.workspaceId);
+    const failure = publishDocument(input, resolved, contentBuffer);
+    if (failure) return failure;
     const artifact = recordOrNull(asObject(createArtifact({
       workspaceId: access.workspace.workspaceId,
       level: String(input.level || "artifact"),
@@ -301,9 +369,9 @@ export function createAgentWorkspaceFileWriteApi(dependencies: unknown = {}) {
     };
   }
 
-  async function writeWorkspaceFile(value: unknown = {}) {
+  async function writeWorkspaceFile(value: unknown = {}, review?: Review) {
     const input = asObject(value);
-    const access = workspaceForStorage(input);
+    const access = workspaceForStorage(input, review);
     if (!access.ok) {
       return access;
     }
@@ -327,10 +395,12 @@ export function createAgentWorkspaceFileWriteApi(dependencies: unknown = {}) {
     } catch (error: unknown) {
       return { ok: false, status: 400, error: errorMessage(error) };
     }
-    if (!fs.existsSync(resolved.absolutePath)) {
-      return { ok: false, status: 404, error: "文件不存在。" };
+    const overwritten = fs.existsSync(resolved.absolutePath);
+    const layer = asObject(access.workspace.metadata).layer;
+    if (!overwritten && !review && layer !== "plan_context" && expectedRevision(input) !== null) {
+      return revisionConflict(expectedRevision(input), null) ?? { ok: false, status: 404, error: "文件不存在。" };
     }
-    if (fs.lstatSync(resolved.absolutePath).isDirectory()) {
+    if (overwritten && fs.lstatSync(resolved.absolutePath).isDirectory()) {
       return { ok: false, status: 400, error: "目标路径是文件夹，不能写入。" };
     }
     try {
@@ -345,9 +415,8 @@ export function createAgentWorkspaceFileWriteApi(dependencies: unknown = {}) {
       access.workspace,
       [resolved.relativePath]
     );
-    fs.writeFileSync(resolved.absolutePath, contentBuffer);
-    stripExecutableMode(resolved.absolutePath);
-    updateWorkspaceTimeStmt.run(nowIso(), access.workspace.workspaceId);
+    const failure = publishDocument(input, resolved, contentBuffer, review);
+    if (failure) return failure;
     const file = fileMetadataFromStat({
       workspaceId: access.workspace.workspaceId,
       relativePath: resolved.relativePath,
@@ -395,16 +464,16 @@ export function createAgentWorkspaceFileWriteApi(dependencies: unknown = {}) {
       protocolVersion: AGENT_WORKSPACE_PROTOCOL_VERSION,
       ok: true,
       workspaceId: access.workspace.workspaceId,
-      overwritten: true,
+      overwritten,
       stateCommit,
       checkpoint,
       file
     };
   }
 
-  async function patchWorkspaceFile(value: unknown = {}) {
+  async function patchWorkspaceFile(value: unknown = {}, review?: Review) {
     const input = asObject(value);
-    const access = workspaceForStorage(input);
+    const access = workspaceForStorage(input, review);
     if (!access.ok) {
       return access;
     }
@@ -422,7 +491,8 @@ export function createAgentWorkspaceFileWriteApi(dependencies: unknown = {}) {
       return { ok: false, status: 400, error: errorMessage(error) };
     }
     if (!fs.existsSync(resolved.absolutePath)) {
-      return { ok: false, status: 404, error: "文件不存在。" };
+      return revisionConflict(expectedRevision(input), null) ??
+        { ok: false, status: 404, error: "文件不存在。" };
     }
     if (fs.lstatSync(resolved.absolutePath).isDirectory()) {
       return { ok: false, status: 400, error: "目标路径是文件夹，不能打补丁。" };
@@ -435,33 +505,25 @@ export function createAgentWorkspaceFileWriteApi(dependencies: unknown = {}) {
     }
     const beforeBuffer = fs.readFileSync(resolved.absolutePath);
     const beforeSha256 = sha256Buffer(beforeBuffer);
-    const expectedSha256 = String(input.expectedSha256 || input.baseSha256 || "").trim();
-    if (expectedSha256 && expectedSha256 !== beforeSha256) {
-      return {
-        ok: false,
-        status: 409,
-        error: "文件内容与 expectedSha256 不匹配。",
-        expectedSha256,
-        currentSha256: beforeSha256
-      };
-    }
+    const stale = revisionConflict(expectedRevision(input), beforeSha256);
+    if (stale) return stale;
     let nextText: string;
     try {
       const beforeText = beforeBuffer.toString(encoding);
-      if (Array.isArray(input.hunks) && input.hunks.length > 0) {
-        nextText = applyReplacementHunks(beforeText, input.hunks);
+      if (input.hunks !== undefined) {
+        nextText = applyReplacementHunks(beforeText, Array.isArray(input.hunks) ? input.hunks : []);
       } else if (Object.hasOwn(input, "patch")) {
         nextText = applyUnifiedPatchText(beforeText, input.patch);
       } else {
-        return { ok: false, status: 400, error: "patch 或 hunks 至少提供一个。" };
+        return { ok: false, status: 400, code: "invalid_patch", error: "patch 或 hunks 至少提供一个。" };
       }
     } catch (error: unknown) {
-      return { ok: false, status: 409, error: error instanceof Error ? error.message : "patch 应用失败。" };
+      return patchFailure(error);
     }
     const nextBuffer = Buffer.from(nextText, encoding);
     const afterSha256 = sha256Buffer(nextBuffer);
     if (afterSha256 === beforeSha256) {
-      return { ok: false, status: 409, error: "patch 未改变文件内容。", currentSha256: beforeSha256 };
+      return { ok: false, status: 409, code: "patch_conflict", error: "patch 未改变文件内容。", currentSha256: beforeSha256 };
     }
     try {
       assertWorkspaceFileContentPolicy({
@@ -475,9 +537,8 @@ export function createAgentWorkspaceFileWriteApi(dependencies: unknown = {}) {
       access.workspace,
       [resolved.relativePath]
     );
-    fs.writeFileSync(resolved.absolutePath, nextBuffer);
-    stripExecutableMode(resolved.absolutePath);
-    updateWorkspaceTimeStmt.run(nowIso(), access.workspace.workspaceId);
+    const failure = publishDocument(input, resolved, nextBuffer, review, beforeSha256);
+    if (failure) return failure;
     const file = fileMetadataFromStat({
       workspaceId: access.workspace.workspaceId,
       relativePath: resolved.relativePath,

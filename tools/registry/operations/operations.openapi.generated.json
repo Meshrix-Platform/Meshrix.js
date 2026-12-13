@@ -1713,6 +1713,12 @@
                   "path": {
                     "type": "string"
                   },
+                  "expectedSha256": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "content": {
                     "type": "string"
                   },
@@ -1850,6 +1856,12 @@
                   "path": {
                     "type": "string"
                   },
+                  "expectedSha256": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "content": {
                     "type": "string"
                   },
@@ -1911,6 +1923,12 @@
                   },
                   "path": {
                     "type": "string"
+                  },
+                  "expectedSha256": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "patch": {
                     "type": "string"
@@ -3013,8 +3031,7 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "workspaceId",
-                  "title"
+                  "workspaceId"
                 ],
                 "properties": {
                   "confirm": {
@@ -3031,6 +3048,27 @@
                   },
                   "title": {
                     "type": "string"
+                  },
+                  "targetPath": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "expectedSha256": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "content": {
+                    "type": "string"
+                  },
+                  "patch": {
+                    "type": "string"
+                  },
+                  "hunks": {
+                    "type": "array"
                   },
                   "summary": {
                     "type": "string"
@@ -12066,6 +12104,13 @@
                   "objective": {
                     "type": "string"
                   },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "archived"
+                    ]
+                  },
                   "metadata": {
                     "type": "object"
                   },
@@ -12166,6 +12211,62 @@
                     "type": "boolean"
                   },
                   "safetyConfirm": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/agent-workspaces/:workspaceId/archive": {
+      "post": {
+        "operationId": "agent_workspaces.archive",
+        "summary": "归档智能体共享工作空间",
+        "tags": [
+          "agent_workspace"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "workspaceId"
+                ],
+                "properties": {
+                  "workspaceId": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  },
+                  "safetyConfirm": {
+                    "type": "boolean"
+                  },
+                  "forceRulesArchive": {
+                    "type": "boolean"
+                  },
+                  "force_rules_archive": {
                     "type": "boolean"
                   }
                 }
@@ -12806,6 +12907,12 @@
                   "path": {
                     "type": "string"
                   },
+                  "expectedSha256": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "content": {
                     "type": "string"
                   },
@@ -12969,6 +13076,12 @@
                   },
                   "path": {
                     "type": "string"
+                  },
+                  "expectedSha256": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "content": {
                     "type": "string"

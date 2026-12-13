@@ -1,6 +1,6 @@
 
 import {
-  actorFrom,
+  workspaceActor,
   inputBoolean,
   parseBooleanFlag,
   requireAgentWorkspaceMethod,
@@ -58,8 +58,8 @@ export async function executeAgentWorkspaceFileOperation({ operationId, input, c
   }
   const agentWorkspace: any = context.agentWorkspace;
   const workspaceId: any = workspaceIdFrom(input);
-  const access: any = workspaceAccessOptions(context.authSession);
-  const actorId: any = context.authSession?.user?.username || context.authSession?.user?.userId || "";
+  const access = { ...workspaceAccessOptions(context.authSession, input.actorRole), metadata: undefined };
+  const actor = workspaceActor(access);
   if (id === "agent_workspaces.folder.create") {
     const { method, error } = requireAgentWorkspaceMethod(agentWorkspace, "createWorkspaceFolder", "工作空间文件夹接口不可用。");
     if (error) return error;
@@ -121,9 +121,9 @@ export async function executeAgentWorkspaceFileOperation({ operationId, input, c
       workspaceId,
       ...input,
       operationId: id,
-      createdBy: actorId || input.createdBy || "",
+      createdBy: actor.actorId,
       ...access
-    });
+    }, actor);
     return result(operationResult.ok ? 201 : operationResult.status || 400, operationResult);
   }
   if (id === "agent_workspaces.file.write" || id === "workspace.file.write") {
@@ -136,9 +136,9 @@ export async function executeAgentWorkspaceFileOperation({ operationId, input, c
       workspaceId,
       ...input,
       operationId: id,
-      createdBy: actorId || input.createdBy || "",
+      createdBy: actor.actorId,
       ...access
-    });
+    }, actor);
     return result(operationResult.ok ? 200 : operationResult.status || 400, operationResult);
   }
   if (id === "workspace.file.patch") {
@@ -151,9 +151,9 @@ export async function executeAgentWorkspaceFileOperation({ operationId, input, c
       workspaceId,
       ...input,
       operationId: id,
-      createdBy: actorId || input.createdBy || "",
+      createdBy: actor.actorId,
       ...access
-    });
+    }, actor);
     return result(operationResult.ok ? 200 : operationResult.status || 400, operationResult);
   }
   if (id === "agent_workspaces.file.delete") {
@@ -182,9 +182,9 @@ export async function executeAgentWorkspaceFileOperation({ operationId, input, c
       workspaceId,
       ...input,
       operationId: id,
-      createdBy: actorId || input.createdBy || "",
+      createdBy: actor.actorId,
       ...access
-    });
+    }, actor);
     return result(operationResult.ok ? 200 : operationResult.status || 400, operationResult);
   }
   return null;

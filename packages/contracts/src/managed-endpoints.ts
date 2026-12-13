@@ -111,6 +111,7 @@ export interface ManagedSignature {
 export const MANAGED_ENDPOINT_ID_PATTERN = /^[a-z0-9][a-z0-9._:-]{0,127}$/u;
 export const MANAGED_CAPABILITY_ID_PATTERN = /^[a-z0-9][a-z0-9._:-]{0,127}$/u;
 export const MANAGED_REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/u;
+export const MANAGED_TASK_IDENTITY_DOMAIN = "meshrix-managed-endpoint:v1:task-id\0" as const;
 export const MANAGED_LEASE_ID_PATTERN = /^[A-Za-z0-9._:-]{8,160}$/u;
 export const MANAGED_DEVICE_CREDENTIAL_PATTERN = /^mdc_[A-Za-z0-9_-]{20,}$/u;
 export const MANAGED_ENROLLMENT_TOKEN_PATTERN = /^met_[A-Za-z0-9_-]{20,}$/u;

@@ -1,6 +1,8 @@
 import {
   AGENT_SESSION_THREAD_VERSION,
   AGENT_WORKSPACE_PROTOCOL_VERSION,
+  archivedWorkspaceFailure,
+  projectWorkspace,
   asArray,
   asObject,
   compactSessionEvent,
@@ -120,9 +122,11 @@ export function createAgentWorkspaceSessionApi(dependencies: unknown = {}) {
     if (!current) {
       return null;
     }
-    if (!canAccessWorkspaceId(current.workspaceId, input)) {
+    const workspace = hydrateWorkspace(getWorkspaceRow(current.workspaceId));
+    if (!canAccessWorkspace(workspace, input)) {
       return null;
     }
+    if (workspace?.status === "archived") return { ...archivedWorkspaceFailure(), event: null, session: null };
     const timestamp = String(input.createdAt || nowIso());
     const sequence = Number(selectMaxSessionSequenceStmt.get(sessionId)?.sequence || 0) + 1;
     const type = normalizeText(input.type || input.eventType || input.event_type || "session_event") || "session_event";
@@ -165,6 +169,7 @@ export function createAgentWorkspaceSessionApi(dependencies: unknown = {}) {
     const sessionId =
       String(input.sessionId || input.session_id || "").trim() ||
       stableId("session", workspaceId, input.title || "", input.parentSessionId || "", timestamp);
+    if (selectSessionStmt.get(sessionId)) return null;
     insertSessionStmt.run(
       sessionId,
       workspaceId,
@@ -197,6 +202,7 @@ export function createAgentWorkspaceSessionApi(dependencies: unknown = {}) {
     if (!canAccessWorkspace(workspace, input)) {
       return { ok: false, error: "工作空间不可访问" };
     }
+    if (workspace.status === "archived") return archivedWorkspaceFailure();
     const session = insertSessionRecord({
       ...input,
       workspaceId,
@@ -346,7 +352,7 @@ export function createAgentWorkspaceSessionApi(dependencies: unknown = {}) {
       sessionProtocolVersion: AGENT_SESSION_THREAD_VERSION,
       appendOnly: true,
       session: sessionListItem(session),
-      workspace: workspace ? compactWorkspaceLayer(workspace) : null,
+      workspace: workspace ? compactWorkspaceLayer(projectWorkspace(workspace, (id) => canAccessWorkspaceId(id, options))!) : null,
       events: includeEvents
         ? selectSessionEventsStmt.all(session.sessionId, limit).map(hydrateSessionEvent)
         : []
@@ -391,9 +397,11 @@ export function createAgentWorkspaceSessionApi(dependencies: unknown = {}) {
     if (!source) {
       return { ok: false, error: "会话不存在" };
     }
-    if (!canAccessWorkspaceId(source.workspaceId, input)) {
+    const workspace = hydrateWorkspace(getWorkspaceRow(source.workspaceId));
+    if (!canAccessWorkspace(workspace, input)) {
       return { ok: false, error: "工作空间不可访问" };
     }
+    if (workspace?.status === "archived") return archivedWorkspaceFailure();
     const forkSourceEventId = String(input.fromEventId || input.forkedFromEventId || source.lastEventId || "").trim();
     const sourceEvent = forkSourceEventId
       ? hydrateSessionEvent(selectSessionEventStmt.get(forkSourceEventId))
@@ -641,6 +649,7 @@ export function createAgentWorkspaceSessionApi(dependencies: unknown = {}) {
         requiresDecision: true
       }
     });
+    if (eventResult && "ok" in eventResult && !eventResult.ok) return eventResult;
     return {
       ok: true,
       protocolVersion: AGENT_WORKSPACE_PROTOCOL_VERSION,
@@ -683,6 +692,7 @@ export function createAgentWorkspaceSessionApi(dependencies: unknown = {}) {
         appendOnly: true
       }
     });
+    if (eventResult && "ok" in eventResult && !eventResult.ok) return eventResult;
     const timestamp = nowIso();
     updateSessionStatusStmt.run("archived", timestamp, sessionId);
     updateWorkspaceTimeStmt.run(timestamp, session.workspaceId);

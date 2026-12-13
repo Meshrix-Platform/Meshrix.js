@@ -524,6 +524,7 @@ protocolOperation({
     inputSchema: schema(["workspaceId"], {
       workspaceId: { type: "string", minLength: 1, maxLength: 256 },
       path: { type: "string" },
+      expectedSha256: { type: ["string", "null"] },
       content: { type: "string" },
       contentBase64: { type: "string" }
     })
@@ -569,6 +570,7 @@ protocolOperation({
     inputSchema: schema(["workspaceId", "path"], {
       workspaceId: { type: "string", minLength: 1, maxLength: 256 },
       path: { type: "string" },
+      expectedSha256: { type: ["string", "null"] },
       content: { type: "string" },
       contentBase64: { type: "string" }
     })
@@ -584,6 +586,7 @@ protocolOperation({
     inputSchema: schema(["workspaceId", "path"], {
       workspaceId: { type: "string", minLength: 1, maxLength: 256 },
       path: { type: "string" },
+      expectedSha256: { type: ["string", "null"] },
       patch: { type: "string" },
       hunks: { type: "array" }
     })

@@ -234,6 +234,15 @@ export function createSystemControllerWorkspaceRuntimeHandlers({
         errorMessage: "创建智能体工作空间失败。"
       });
     },
+    async handleArchiveAgentWorkspace({ operation, workspaceId, requestBody, response, authSession }: Record<string, any>) : Promise<any> {
+      await sendConsoleDomainOperation({
+        operationId: operation?.id || "agent_workspaces.archive",
+        input: { ...(requestBody?.length ? parseJsonBody(requestBody) : {}), workspaceId },
+        response,
+        context: { agentWorkspace, authSession },
+        errorMessage: "工作空间归档失败。"
+      });
+    },
     async handleDeleteAgentWorkspace({ operation, workspaceId, url, response, authSession }: Record<string, any>) : Promise<any> {
       await sendConsoleDomainOperation({
         operationId: operation?.id || "agent_workspaces.delete",

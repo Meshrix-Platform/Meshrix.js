@@ -20,23 +20,6 @@ function hasExited(child: ChildProcess): boolean {
   return child.exitCode !== null || child.signalCode !== null;
 }
 
-function waitForExit(child: ChildProcess, timeoutMs: number): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
-  if (hasExited(child)) return Promise.resolve({ code: child.exitCode, signal: child.signalCode });
-  return new Promise((resolve, reject) => {
-    const finish = (code: number | null, signal: NodeJS.Signals | null) => {
-      clearTimeout(timeout);
-      child.off("exit", onExit);
-      resolve({ code, signal });
-    };
-    const onExit = (code: number | null, signal: NodeJS.Signals | null) => finish(code, signal);
-    const timeout = setTimeout(() => {
-      child.off("exit", onExit);
-      reject(new Error("CLI did not exit through graceful shutdown before the test watchdog."));
-    }, timeoutMs);
-    child.once("exit", onExit);
-  });
-}
-
 function withWatchdog<T>(promise: Promise<T>, label: string, timeoutMs: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
@@ -115,6 +98,7 @@ interface GatewayFixture {
   readonly releaseToolCall: () => void;
   readonly toolCallCount: () => number;
   readonly stderr: () => string;
+  waitForShutdown(timeoutMs: number): Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
   close(): Promise<void>;
 }
 
@@ -152,19 +136,31 @@ async function startFixture(holdToolCall = false): Promise<GatewayFixture> {
   const config = join(directory, "gateway.json");
   await writeFile(config, JSON.stringify({ profile: "local", services: [{ serviceId: "synthetic", baseUrl: `http://127.0.0.1:${address.port}/mcp`, toolRisk: { synthetic: "read" } }] }));
   const installed = process.env.MESHRIX_TEST_INSTALLED_GATEWAY_ENTRY;
-  child = spawn(process.execPath, [...(installed ? [] : ["--conditions=source"]), installed ?? join(repo, "apps/mcp-gateway-installer/src/cli.ts"), "serve", "--config", config], {
+  // Native process disposal can outlast the HTTP drain. Observe the empty event loop
+  // under the drain watchdog, then require a clean OS exit within the test deadline.
+  const observer = `data:text/javascript,${encodeURIComponent('process.once("beforeExit", () => process.send("drained"))')}`;
+  child = spawn(process.execPath, ["--import", observer, ...(installed ? [] : ["--conditions=source"]), installed ?? join(repo, "apps/mcp-gateway-installer/src/cli.ts"), "serve", "--config", config], {
     cwd: installed ? dirname(installed) : repo,
-    stdio: ["ignore", "pipe", "pipe"]
+    stdio: ["ignore", "pipe", "pipe", "ipc"]
   });
   child.stderr!.on("data", (chunk: Buffer) => stderrChunks.push(chunk.toString("utf8")));
   const liveChild = child;
+  const drained = deferred();
+  liveChild.once("message", (message) => { if (message === "drained") drained.resolve(); });
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
+    liveChild.once("exit", (code, signal) => resolve({ code, signal }));
+  });
+  const waitForShutdown = async (timeoutMs: number) => {
+    await withWatchdog(drained.promise, "CLI did not drain before the shutdown watchdog.", timeoutMs);
+    return exited;
+  };
   const close = async () => {
     if (closed) return;
     closed = true;
     release.resolve();
     if (!hasExited(liveChild)) {
       liveChild.kill("SIGKILL");
-      await waitForExit(liveChild, 1_000).catch(() => undefined);
+      await exited;
     }
     await new Promise<void>((resolve) => peer.close(() => resolve()));
     await rm(directory, { recursive: true, force: true });
@@ -182,7 +178,7 @@ async function startFixture(holdToolCall = false): Promise<GatewayFixture> {
         resolve(JSON.parse(line).interopEndpoint as string);
       });
     });
-    return { child: liveChild, endpoint, peer, callStarted: callStarted.promise, releaseToolCall: () => release.resolve(), toolCallCount: () => toolCalls, stderr: () => stderrChunks.join(""), close };
+    return { child: liveChild, endpoint, peer, callStarted: callStarted.promise, releaseToolCall: () => release.resolve(), toolCallCount: () => toolCalls, stderr: () => stderrChunks.join(""), waitForShutdown, close };
   } catch (error) {
     await close();
     throw error;
@@ -208,7 +204,7 @@ describe("standalone gateway graceful HTTP shutdown", () => {
     await waitForListenerClose(fixture.endpoint, 1_000);
     const streamEnd = await withWatchdog(reader!.read(), "SSE response did not end after gateway close.", 1_000);
     expect(streamEnd.done).toBe(true);
-    const exit = await waitForExit(fixture.child, 2_000);
+    const exit = await fixture.waitForShutdown(2_000);
     expect(exit).toEqual({ code: 0, signal: null });
     expect(fixture.stderr()).not.toMatch(/UnhandledPromiseRejection|uncaughtException/u);
   }, 8_000);
@@ -227,7 +223,7 @@ describe("standalone gateway graceful HTTP shutdown", () => {
     const response = await pendingResponse;
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ result: { content: [{ type: "text", text: "completed" }] } });
-    expect(await waitForExit(fixture.child, 5_000)).toEqual({ code: 0, signal: null });
+    expect(await fixture.waitForShutdown(5_000)).toEqual({ code: 0, signal: null });
     expect(fixture.stderr()).not.toMatch(/UnhandledPromiseRejection|uncaughtException/u);
   }, 10_000);
 
@@ -240,7 +236,7 @@ describe("standalone gateway graceful HTTP shutdown", () => {
     expect((await response.json()).result.tools).toEqual(expect.arrayContaining([expect.objectContaining({ name: "synthetic" })]));
 
     fixture.child.kill("SIGTERM");
-    expect(await waitForExit(fixture.child, 2_000)).toEqual({ code: 0, signal: null });
+    expect(await fixture.waitForShutdown(2_000)).toEqual({ code: 0, signal: null });
     expect(fixture.stderr()).not.toMatch(/UnhandledPromiseRejection|uncaughtException/u);
   }, 8_000);
 
@@ -251,8 +247,11 @@ describe("standalone gateway graceful HTTP shutdown", () => {
     const partial = await openPartialRequest(fixture.endpoint, wire);
     try {
       fixture.child.kill("SIGTERM");
-      expect(await waitForExit(fixture.child, 2_000)).toEqual({ code: 0, signal: null });
-      await withWatchdog(partial.closed, "The incomplete HTTP request socket did not close on shutdown.", 1_000);
+      const [exit] = await Promise.all([
+        fixture.waitForShutdown(2_000),
+        withWatchdog(partial.closed, "The incomplete HTTP request socket did not close on shutdown.", 1_000)
+      ]);
+      expect(exit).toEqual({ code: 0, signal: null });
       expect(fixture.toolCallCount()).toBe(0);
       expect(fixture.stderr()).not.toMatch(/UnhandledPromiseRejection|uncaughtException/u);
     } finally {

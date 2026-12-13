@@ -5,6 +5,7 @@ import path from "node:path";
 import { SERVER_API_OPERATIONS } from "#meshrix/operation-registry";
 import { createToolCatalog } from "../../packages/capabilities/src/operation-permission-core/catalog.ts";
 import { startHttpServer } from "../../apps/server/runtime/http-server.ts";
+import { provisionVerifierLocalSecretKey } from "./lib/local-secret-verifier-key.ts";
 import { authHeaders, installAuthenticatedFetch } from "./test-auth-helper.ts";
 
 async function fetchJson(url?: any, options: Record<string, any> = {}) : Promise<any> {
@@ -44,16 +45,11 @@ for (const operationId of ["workspace.proposal.create", "workspace.proposal.appl
 }
 
 const userDataPath: any = await fs.mkdtemp(path.join(os.tmpdir(), "meshrix-workspace-proposal-protocol-"));
-const server: any = await startHttpServer({
-  userDataPath,
-  distPath: "",
-  port: 0,
-  runtimeOptions: {
-    profile: "minimal"
-  }
-});
-
+let server: Awaited<ReturnType<typeof startHttpServer>> | undefined;
+let custody: Awaited<ReturnType<typeof provisionVerifierLocalSecretKey>> | undefined;
 try {
+  custody = await provisionVerifierLocalSecretKey();
+  server = await startHttpServer({ userDataPath, distPath: "", port: 0, runtimeOptions: { profile: "minimal" } });
   const auth: any = await installAuthenticatedFetch(server);
   const createdWorkspace: any = await rpc(server, auth, "agent_workspaces.create", {
     title: "Workspace proposal protocol verification",
@@ -95,8 +91,39 @@ try {
   const workspace: any = await rpc(server, auth, "agent_workspaces.get", { workspaceId });
   assert.ok(workspace.decisions.some((item?: any) : any => item.decisionId === appliedProposal.decision.decisionId));
 
+  const parent = await rpc(server, auth, "agent_workspaces.create", {
+    title: "Project rules", metadata: { layer: "project_rules" }
+  });
+  const parentWorkspaceId = parent.workspace.workspaceId;
+  const child = await rpc(server, auth, "agent_workspaces.create", {
+    title: "Working context", metadata: { layer: "plan_context" }, parentWorkspaceId
+  });
+  const canonical = await rpc(server, auth, "workspace.proposal.create", {
+    workspaceId: parentWorkspaceId, targetPath: "rules/review.md", content: "Review changes.", expectedSha256: null
+  });
+  assert.equal(canonical.proposal.status, "pending_review");
+  assert.equal(canonical.proposal.payload.expectedSha256, null);
+  const approved = await rpc(server, auth, "workspace.proposal.apply", {
+    workspaceId: parentWorkspaceId, proposalId: canonical.proposal.submissionId, resolution: "accept"
+  });
+  assert.equal(approved.file.contentSha256, approved.decision.payload.sha256);
+  const archived = await rpc(server, auth, "agent_workspaces.archive", { workspaceId: child.workspace.workspaceId });
+  assert.equal(archived.workspace.status, "archived");
+  const context = await rpc(server, auth, "agent_workspaces.context.get", { workspaceId: child.workspace.workspaceId });
+  assert.equal(context.inheritedRules[0].content, "Review changes.");
+  const archivedRules = await rpc(server, auth, "agent_workspaces.archive", {
+    workspaceId: parentWorkspaceId, forceRulesArchive: true
+  });
+  assert.equal(archivedRules.workspace.status, "archived");
   console.log("workspace proposal protocol verification passed");
 } finally {
-  await server.close();
-  await fs.rm(userDataPath, { recursive: true, force: true });
+  try {
+    await server?.close();
+  } finally {
+    try {
+      await custody?.close();
+    } finally {
+      await fs.rm(userDataPath, { recursive: true, force: true });
+    }
+  }
 }

@@ -6,6 +6,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { managedTaskIdForRequest } from "@meshrix/server-runtime/managed-endpoints";
 import { createSqliteWorkQueueStore } from "../../../packages/foundation/src/work-queue/sqlite-store.ts";
 import { createQueueApplicationPort } from "../../../packages/server-runtime/src/composition/queue-application-port.ts";
 import { openManagedEndpointStore } from "../../../packages/server-runtime/src/managed-endpoints/store.ts";
@@ -109,6 +110,17 @@ async function createAndEnroll(env: Env, { label = "device-1", allowed = ["ops.p
 }
 
 describe("managed endpoints", () => {
+  it("derives a deterministic signable task identity from the scoped request", () => {
+    const expected = "mtask_28ee5adb2d12d451a6fadb1a4f254b590f852d33bc5765e96841ed1d424d7bae";
+    const identity = managedTaskIdForRequest("tenant_example", "org_example", "req_example_001");
+    expect(identity).toBe(expected);
+    expect(managedTaskIdForRequest("tenant_example", "org_example", "req_example_001")).toBe(identity);
+    expect(managedTaskIdForRequest("tenant_example", "org_other", "req_example_001")).not.toBe(identity);
+    expect(managedTaskIdForRequest("tenant_other", "org_example", "req_example_001")).not.toBe(identity);
+    expect(identity).toMatch(/^mtask_[0-9a-f]{64}$/u);
+    expect(() => managedTaskIdForRequest("tenant example", "org_example", "req_example_001")).toThrowError(/tenantId/u);
+  });
+
   it("enforces configured concurrency even when a worker asks for eight tasks", async () => {
     const env = await createEnv();
     const { endpoint, device } = await createAndEnroll(env);
@@ -350,6 +362,8 @@ describe("managed endpoints", () => {
       capabilityId: "ops.ping",
       input: { a: 1 }
     });
+    expect(first.task.taskId).toBe(managedTaskIdForRequest("local", "org-a", "req-dedupe-0001"));
+    expect(first.task.taskId).toBe("mtask_e7d18f13ff386d1b34c870cd5e6aa30b888b8405b806f1bf7db5baf6215512b6");
     expect(second.idempotent).toBe(true);
     expect(second.task.taskId).toBe(first.task.taskId);
     await expect(env.service.submitTask(actor(), {
