@@ -974,9 +974,12 @@ const RAW_SCRIPT_REGISTRY: Readonly<Record<string, any>> = Object.freeze({
   "server:verify:model-gateway-detachment": {
     scriptName: "server:verify:model-gateway-detachment", command: "npm run server:verify:model-gateway-detachment", category: "verifier", subsystem: "model-gateway",
     owner: "platform", tier: "integration", sideEffects: "none",
-    requiresFreshContainer: false, ciProfile: "audit", expectedDurationClass: "fast",
+    requiresFreshContainer: false, ciProfile: "core", expectedDurationClass: "fast",
     inputs: [
       "package.json",
+      "Dockerfile",
+      "services/model-gateway/**",
+      "tools/registry/release-definition.registry.json",
       "tools/server-scripts/verify-model-gateway-detachment.ts",
       "plugins/model-gateway/**"
     ], outputs: [],

@@ -203,7 +203,7 @@ describe("runtime capacity fair claim conformance", () : any => {
   });
 
   it("keeps empty and contended claims at fixed small statement work independent of history", async () : Promise<any> => {
-    const claimStatements = (fixture: any, workload: () : any) : any => {
+    const claimStatements = (fixture: any, workload: () => void): number => {
       const before: any = fixture.counter.statements;
       workload();
       return fixture.counter.statements - before;

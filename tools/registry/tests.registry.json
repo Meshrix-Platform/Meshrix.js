@@ -169,7 +169,8 @@
               {
                 "id": "gateway",
                 "suites": [
-                  "gateway.external"
+                  "gateway.external",
+                  "smoke.start-server-defaults"
                 ]
               },
               {
@@ -187,6 +188,7 @@
               {
                 "id": "services",
                 "suites": [
+                  "gateway.model-detachment",
                   "regression.platform-services"
                 ]
               },
@@ -219,6 +221,8 @@
         "regression.backend-unit",
         "regression.backend-contract",
         "regression.frontend-backend-interface",
+        "smoke.start-server-defaults",
+        "gateway.model-detachment",
         "regression.platform-services",
         "regression.platform-runtime-plugins",
         "regression.platform-client-adapters",
@@ -1016,6 +1020,30 @@
       "flakePolicy": "fail",
       "coverageContribution": true,
       "artifacts": []
+    },
+    {
+      "id": "gateway.model-detachment",
+      "label": "Model Gateway service, plugin and image isolation",
+      "owner": "platform",
+      "package": "repo",
+      "level": "architecture",
+      "command": "npm",
+      "args": [
+        "run",
+        "server:verify:model-gateway-detachment"
+      ],
+      "sideEffects": "none",
+      "requiredServices": [],
+      "flakePolicy": "fail",
+      "coverageContribution": true,
+      "artifacts": [],
+      "triggerPaths": [
+        "Dockerfile",
+        "services/model-gateway",
+        "plugins/model-gateway",
+        "tools/registry/release-definition.registry.json",
+        "tools/server-scripts/verify-model-gateway-detachment.ts"
+      ]
     },
     {
       "id": "regression.platform-services",
@@ -2308,7 +2336,7 @@
       "id": "smoke.start-server-defaults",
       "label": "Default server startup health and RPC smoke",
       "owner": "platform",
-      "package": "server-runtime",
+      "package": "repo",
       "level": "smoke",
       "command": "node",
       "args": [

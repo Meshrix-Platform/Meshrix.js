@@ -90,10 +90,12 @@ function dockerCopySources(value: string, line: number): string[] {
 function dockerCopyInstructions(dockerfile: string): readonly DockerCopyInstruction[] {
   const copies: DockerCopyInstruction[] = [];
   let stage = "";
+  let uiBase = "";
   for (const instruction of dockerLogicalLines(dockerfile)) {
-    const from = instruction.text.match(/^FROM\s+(?:--\S+\s+)*\S+(?:\s+AS\s+(\S+))?$/iu);
+    const from = instruction.text.match(/^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?$/iu);
     if (from) {
-      stage = String(from[1] || "").toLowerCase();
+      stage = String(from[2] || "").toLowerCase();
+      if (stage === "build-ui") uiBase = from[1].toLowerCase();
       continue;
     }
     const copy = instruction.text.match(/^COPY\s+(.+)$/iu);
@@ -105,6 +107,7 @@ function dockerCopyInstructions(dockerfile: string): readonly DockerCopyInstruct
       stage
     }));
   }
+  assert.equal(uiBase, "deps", "build-ui must start from deps without inheriting backend service contracts");
   return Object.freeze(copies);
 }
 
@@ -117,30 +120,25 @@ function serviceSourcePath(source: string): string {
 }
 
 export function assertRuntimeDockerfileServiceIsolation(dockerfile: string): void {
-  const allowedStages = Object.freeze(["build", "build-ui"]);
   const allowedSource = "services/model-gateway/contracts";
-  const canonicalCopies: string[] = [];
+  let canonicalCopies = 0;
   for (const instruction of dockerCopyInstructions(dockerfile)) {
     for (const source of instruction.sources) {
       const serviceSource = serviceSourcePath(source);
       if (!serviceSource) continue;
       assert.ok(
-        allowedStages.includes(instruction.stage) && serviceSource === allowedSource,
+        instruction.stage === "build" && serviceSource === allowedSource,
         `runtime-ui Dockerfile stage ${instruction.stage} must not copy service source ${serviceSource} (line ${instruction.line})`
       );
-      canonicalCopies.push(instruction.stage);
+      canonicalCopies += 1;
     }
   }
-  assert.deepEqual(
-    canonicalCopies.sort(),
-    [...allowedStages].sort(),
-    "runtime-ui build stages must each copy exactly the canonical Model Gateway contracts root"
-  );
+  assert.equal(canonicalCopies, 1, "backend build must copy the canonical Model Gateway contracts root exactly once");
 }
 
 export function verifyModelGatewayDetachment(): void {
   const servicePackage = readJson("services/model-gateway/package.json");
-  assert.deepEqual(servicePackage.dependencies ?? {}, { undici: "^8.11.2" },
+  assert.deepEqual(servicePackage.dependencies ?? {}, { undici: "^8.14.1" },
     "standalone service may use its locked Undici transport dependency but must not depend on Meshrix packages");
   assert.equal((servicePackage.scripts as Record<string, unknown>).start, "node src/main.mjs");
 

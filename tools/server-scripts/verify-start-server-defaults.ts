@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { provisionVerifierLocalSecretKey } from "./lib/local-secret-verifier-key.ts";
 
 const repoRoot: any = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const entrypointIndex: any = process.argv.indexOf("--entrypoint");
@@ -39,13 +40,14 @@ async function requestJson(url?: any, options: Record<string, any> = {}) : Promi
 
 function waitForChildExit(child?: any, timeoutMs: any = 5000) : any {
   return new Promise((resolve?: any) : any => {
+    let timedOut = false;
     const timeout: any = setTimeout(() : any => {
+      timedOut = true;
       child.kill("SIGKILL");
-      resolve({ timedOut: true, code: null, signal: "SIGKILL" });
     }, timeoutMs);
     child.once("exit", (code?: any, signal?: any) : any => {
       clearTimeout(timeout);
-      resolve({ timedOut: false, code, signal });
+      resolve({ timedOut, code, signal });
     });
   });
 }
@@ -114,10 +116,6 @@ async function assertFilesExclude(rootPath?: any, values?: any) : Promise<any> {
   }
 }
 
-const env: Record<string, any> = { ...process.env };
-delete env.MESHRIX_EDITION;
-delete env.MESHRIX_FEATURE_PROFILE;
-
 const outputChunks: any[] = [];
 const output: Record<string, any> = {
   push(chunk?: any) : any {
@@ -129,9 +127,16 @@ const output: Record<string, any> = {
 };
 
 let child: any = null;
+let custody: Awaited<ReturnType<typeof provisionVerifierLocalSecretKey>> | undefined;
 let smokeStage = "launch";
 
 try {
+  custody = await provisionVerifierLocalSecretKey();
+  const env = { ...process.env };
+  delete env.MESHRIX_EDITION;
+  delete env.MESHRIX_FEATURE_PROFILE;
+  delete env.MESHRIX_SERVER_READY_FILE;
+
   const launchCommand: any = requestedCommand ? path.resolve(requestedCommand) : process.execPath;
   const launchArguments: any[] = [
     ...(requestedCommand ? [] : [startServerPath]),
@@ -262,6 +267,8 @@ try {
     ...(requestedCommand ? [] : [startServerPath]),
     "--port",
     invalidPortNeedle,
+    "--data-dir",
+    path.join(userDataPath, "invalid-port"),
     "--ready-file",
     failureReadyFilePath
   ], {
@@ -295,7 +302,9 @@ try {
   const noReadyChild: any = spawn(launchCommand, [
     ...(requestedCommand ? [] : [startServerPath]),
     "--port",
-    "0"
+    "0",
+    "--data-dir",
+    path.join(userDataPath, "no-ready-file")
   ], {
     cwd: repoRoot,
     env,
@@ -322,9 +331,14 @@ try {
   console.error(`[start-server-smoke] failed reasonCode=${smokeStage}`);
   throw error;
 } finally {
-  if (child && child.exitCode === null && child.signalCode === null) {
-    child.kill("SIGKILL");
+  try {
+    if (child && child.exitCode === null && child.signalCode === null) {
+      const stopped = waitForChildExit(child);
+      child.kill("SIGKILL");
+      await stopped;
+    }
+    await fs.rm(userDataPath, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
+  } finally {
+    await custody?.close();
   }
-  await fs.rm(readyFilePath, { force: true });
-  await fs.rm(userDataPath, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
 }

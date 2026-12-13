@@ -2,8 +2,30 @@ import { describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { INTERNAL_SOURCE_PACKAGE_EXCLUDED_PATHS } from "../../../tools/server-scripts/lib/source-package-contract.ts";
+import { assertRuntimeDockerfileServiceIsolation } from "../../../tools/server-scripts/verify-model-gateway-detachment.ts";
 
 const root = resolve(import.meta.dirname, "../../..");
+describe("Model Gateway Docker build isolation", () => {
+  const contracts = "COPY services/model-gateway/contracts ./services/model-gateway/contracts";
+  const backend = `FROM deps AS build\n${contracts}`;
+  const web = "FROM deps AS build-ui";
+
+  it("admits one backend contract copy and an independent UI build", () => {
+    expect(() => assertRuntimeDockerfileServiceIsolation(`${backend}\n${web}`)).not.toThrow();
+  });
+
+  it.each([
+    `FROM deps AS build\n${web}`,
+    `${backend}\n${contracts}\n${web}`,
+    `${backend}\n${web}\n${contracts}`,
+    `${backend}\nFROM build AS build-ui`,
+    `${backend}\nCOPY services/model-gateway ./services/model-gateway\n${web}`,
+    `${backend}\n${web}\nFROM deps AS runtime\nCOPY . ./`
+  ])("rejects missing, repeated, inherited or overbroad service inputs: %s", (dockerfile) => {
+    expect(() => assertRuntimeDockerfileServiceIsolation(dockerfile)).toThrow();
+  });
+});
+
 describe("benchmark product boundary policy (not artifact evidence)", () => {
   it("excludes only the development entry and retains production build inputs", async () => {
     const manifest = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));

@@ -13,10 +13,20 @@
     "test": "vitest run",
     "verify": "tsc --noEmit && vitest run && wrangler deploy --dry-run --config wrangler.jsonc"
   },
+  "overrides": {
+    "sharp": "0.35.5",
+    "ws": "8.23.2",
+    "miniflare": {
+      "undici": "7.30.5"
+    },
+    "wrangler": {
+      "undici": "7.30.5"
+    }
+  },
   "devDependencies": {
     "@types/node": "24.12.2",
     "typescript": "5.9.3",
-    "vitest": "4.1.11",
+    "vitest": "4.1.12",
     "wrangler": "4.147.0"
   }
 }

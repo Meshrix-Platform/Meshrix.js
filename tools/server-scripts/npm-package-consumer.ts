@@ -269,6 +269,7 @@ async function launchBrowser(toolsDirectory: string) : Promise<any> {
   const toolRequire = createRequire(path.join(toolsDirectory, "package.json"));
   const { chromium } = toolRequire("@playwright/test");
   return chromium.launch({
+    headless: true,
     executablePath: process.env.MESHRIX_CHROMIUM_EXECUTABLE || chromium.executablePath(),
     env: { ...process.env, HOME: process.env.HOME || "/tmp/home", XDG_RUNTIME_DIR: process.env.TMPDIR || "/tmp" },
     args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-crashpad", "--disable-crash-reporter"]

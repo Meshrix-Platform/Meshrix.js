@@ -209,6 +209,6 @@
     "@meshrix/client-adapter-kit": "0.4.2",
     "@meshrix/contracts": "0.4.2",
     "@meshrix/foundation": "0.4.2",
-    "undici": "^8.11.2"
+    "undici": "^8.14.1"
   }
 }
