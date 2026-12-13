@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, vi } from "vitest";
 
@@ -16,15 +17,6 @@ import {
 } from "../src/entio.ts";
 
 // Compatibility vectors from the Entio repo's docs/vectors/entio-v2.json.
-// The P-256 key below is that file's synthetic TEST-ONLY pair; it is not a
-// real device key and is never usable on a real pairing.
-const TEST_PRIVATE_JWK = {
-  kty: "EC",
-  crv: "P-256",
-  x: "2xEQmiTYcY5iVFSlb2MolB0CVjwfR9nzHGu3eDBhi-k",
-  y: "yUPdJW7aRICOHsC8A8Js4kf1NATNGVWM8y6b0UTrD2E",
-  d: "VlzTBK_GoTXrObsc4w0DzEj_voTXaVzbiXIZQxjilcM",
-} as const;
 const TEST_PUBKEY_B64 =
   "BNsREJok2HGOYlRUpW9jKJQdAlY8H0fZ8xxrt3gwYYvpyUPdJW7aRICOHsC8A8Js4kf1NATNGVWM8y6b0UTrD2E=";
 
@@ -198,31 +190,35 @@ function p1363ToDer(raw: Uint8Array): Uint8Array {
   return Uint8Array.from([0x30, seq.length, ...seq]);
 }
 
-async function signConclusion(
-  request: Record<string, unknown>,
-  decision: "approved" | "rejected",
-  overrides: { decidedAt?: number; expiresAt?: number; digest?: string } = {},
-): Promise<Record<string, unknown>> {
-  const key = await crypto.subtle.importKey(
-    "jwk",
-    TEST_PRIVATE_JWK as JsonWebKey,
+async function createApprover() {
+  const { privateKey, publicKey } = await crypto.subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" },
     false,
-    ["sign"],
+    ["sign", "verify"],
   );
-  const core: Record<string, unknown> = {
-    v: 2,
-    pair: request.pair,
-    request_digest: overrides.digest ?? (await requestDigest(request)),
-    expires_at: overrides.expiresAt ?? request.expires_at,
-    decision,
-    decided_at: overrides.decidedAt ?? Date.now(),
-  };
-  const message = new TextEncoder().encode(`entio:v2\0${jcsCanonicalize(core)}`);
-  const rawSig = new Uint8Array(
-    await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, message as BufferSource),
-  );
-  return { ...core, signature: base64Encode(p1363ToDer(rawSig)), pubkey: TEST_PUBKEY_B64 };
+  const pubkey = base64Encode(new Uint8Array(await crypto.subtle.exportKey("raw", publicKey)));
+
+  async function signConclusion(
+    request: Record<string, unknown>,
+    decision: "approved" | "rejected",
+    overrides: { decidedAt?: number; expiresAt?: number; digest?: string } = {},
+  ): Promise<Record<string, unknown>> {
+    const core: Record<string, unknown> = {
+      v: 2,
+      pair: request.pair,
+      request_digest: overrides.digest ?? (await requestDigest(request)),
+      expires_at: overrides.expiresAt ?? request.expires_at,
+      decision,
+      decided_at: overrides.decidedAt ?? Date.now(),
+    };
+    const message = new TextEncoder().encode(`entio:v2\0${jcsCanonicalize(core)}`);
+    const rawSig = new Uint8Array(
+      await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privateKey, message as BufferSource),
+    );
+    return { ...core, signature: base64Encode(p1363ToDer(rawSig)), pubkey };
+  }
+
+  return { pubkey, signConclusion };
 }
 
 interface FakeRelay {
@@ -305,29 +301,31 @@ function createFakeRelay(): { relay: FakeRelay; fetchStub: ReturnType<typeof vi.
   return { relay, fetchStub };
 }
 
-const ADMIN_HEADERS = {
-  "Content-Type": "application/json",
-  Authorization: "Bearer self-hosted-operator-secret",
-};
-
 async function setupApprovalFixture(envOverrides: Partial<GatewayEnv> = {}) {
-  const h = createHarness({ DEMO_MODE: "false", ADMIN_TOKEN: "self-hosted-operator-secret", ...envOverrides });
+  const adminToken = envOverrides.ADMIN_TOKEN ?? randomBytes(32).toString("base64url");
+  const h = createHarness({ DEMO_MODE: "false", ...envOverrides, ADMIN_TOKEN: adminToken });
+  const adminHeaders = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${adminToken}`,
+  };
+  const pairingSecret = randomBytes(32).toString("base64url");
+  const { pubkey, signConclusion } = await createApprover();
   const pairRes = await h.request("/admin/entio/pairings", {
     method: "POST",
-    headers: ADMIN_HEADERS,
+    headers: adminHeaders,
     body: JSON.stringify({
       label: "ops-phone",
       relay: RELAY_ORIGIN,
       pair: PAIR_ID,
-      secret: "test-pairing-secret-aaaa-bbbb",
-      pubkey: TEST_PUBKEY_B64,
+      secret: pairingSecret,
+      pubkey,
     }),
   });
   expect(pairRes.status).toBe(201);
 
   const regRes = await h.request("/admin/tools", {
     method: "POST",
-    headers: ADMIN_HEADERS,
+    headers: adminHeaders,
     body: JSON.stringify({
       name: "crm.deploy",
       upstreamUrl: UPSTREAM_URL,
@@ -345,11 +343,11 @@ async function setupApprovalFixture(envOverrides: Partial<GatewayEnv> = {}) {
 
   const keyRes = await h.request("/admin/keys", {
     method: "POST",
-    headers: ADMIN_HEADERS,
+    headers: adminHeaders,
     body: JSON.stringify({ name: "agent", allowedTools: ["crm.deploy"] }),
   });
   const { token } = (await keyRes.json()) as { token: string };
-  return { h, token };
+  return { h, token, adminHeaders, pairingSecret, signConclusion };
 }
 
 const CALL_ARGS = { service: "billing" };
@@ -454,14 +452,15 @@ describe("Entio v2 protocol module", () => {
   });
 
   it("validates pair codes, relay URLs, approver keys, and fingerprints", async () => {
-    const code = `entio://pair?i=${PAIR_ID}&s=sekret&r=${encodeURIComponent("https://relay.example.test")}`;
+    const secret = randomBytes(32).toString("base64url");
+    const code = `entio://pair?i=${PAIR_ID}&s=${secret}&r=${encodeURIComponent("https://relay.example.test")}`;
     expect(parsePairCode(code)).toEqual({
       pair: PAIR_ID,
-      secret: "sekret",
+      secret,
       relay: "https://relay.example.test",
     });
-    expect(parsePairCode("entio://pair?i=not-a-uuid&s=x")).toBeNull();
-    expect(parsePairCode("https://pair?i=x&s=y")).toBeNull();
+    expect(parsePairCode(`entio://pair?i=not-a-uuid&s=${secret}`)).toBeNull();
+    expect(parsePairCode(`https://pair?i=x&s=${secret}`)).toBeNull();
 
     expect(validateRelayBaseUrl("https://relay.example.test/base/path")).toBe("https://relay.example.test");
     expect(() => validateRelayBaseUrl("https://169.254.169.254/")).toThrowError();
@@ -501,7 +500,7 @@ describe("Entio v2 protocol module", () => {
 
 describe("Gateway Entio-signed approvals", () => {
   it("runs dispatch → phone sign → execute → report end to end", async () => {
-    const { h, token } = await setupApprovalFixture();
+    const { h, token, adminHeaders, pairingSecret, signConclusion } = await setupApprovalFixture();
     const { relay, fetchStub } = createFakeRelay();
     vi.stubGlobal("fetch", fetchStub);
     try {
@@ -512,7 +511,12 @@ describe("Gateway Entio-signed approvals", () => {
       const approvalId = firstBody.error.data.approvalId as string;
 
       expect(relay.dispatched.length).toBe(1);
+      const dispatchHeaders = new Headers(fetchStub.mock.calls[0]![1]?.headers);
+      let credentialCount = 0;
+      dispatchHeaders.forEach(value => { if (value === pairingSecret) credentialCount++; });
+      expect(credentialCount).toBe(1);
       const dispatched = relay.dispatched[0]!;
+      expect(JSON.stringify(dispatched)).not.toContain(pairingSecret);
       expect(dispatched.v).toBe(2);
       expect(dispatched.pair).toBe(PAIR_ID);
       const fields = dispatched.fields as Record<string, string>;
@@ -530,20 +534,19 @@ describe("Gateway Entio-signed approvals", () => {
       const replay = await issueCall(token, h.mcp, approvalId);
       expect((await replay.json() as any).error.data.code).toBe("approval_replay_or_mismatch");
 
-      const state = (await (await h.request("/admin/state", { headers: ADMIN_HEADERS })).json()) as any;
+      const state = (await (await h.request("/admin/state", { headers: adminHeaders })).json()) as any;
       const settled = state.approvals.find((a: any) => a.id === approvalId);
       expect(settled.status).toBe("consumed");
       expect(settled.decisionReason).toBe("entio:ops-phone");
       expect(state.entio.requests.some((r: any) => r.status === "concluded" && r.decision === "approved")).toBe(true);
-      // The pairing secret is never exposed.
-      expect(JSON.stringify(state.entio)).not.toContain("test-pairing-secret");
+      expect(JSON.stringify(state)).not.toContain(pairingSecret);
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
   it("a signed rejection denies execution; retry stays blocked", async () => {
-    const { h, token } = await setupApprovalFixture();
+    const { h, token, adminHeaders, signConclusion } = await setupApprovalFixture();
     const { relay, fetchStub } = createFakeRelay();
     vi.stubGlobal("fetch", fetchStub);
     try {
@@ -554,7 +557,7 @@ describe("Gateway Entio-signed approvals", () => {
       const second = await issueCall(token, h.mcp, approvalId);
       expect((await second.json() as any).error.data.code).toBe("approval_replay_or_mismatch");
 
-      const state = (await (await h.request("/admin/state", { headers: ADMIN_HEADERS })).json()) as any;
+      const state = (await (await h.request("/admin/state", { headers: adminHeaders })).json()) as any;
       const settled = state.approvals.find((a: any) => a.id === approvalId);
       expect(settled.status).toBe("denied");
       expect(settled.decisionReason).toBe("entio:ops-phone:rejected");
@@ -564,7 +567,7 @@ describe("Gateway Entio-signed approvals", () => {
   });
 
   it("an invalidly signed conclusion never releases the permit", async () => {
-    const { h, token } = await setupApprovalFixture();
+    const { h, token, adminHeaders, signConclusion } = await setupApprovalFixture();
     const { relay, fetchStub } = createFakeRelay();
     vi.stubGlobal("fetch", fetchStub);
     try {
@@ -589,7 +592,7 @@ describe("Gateway Entio-signed approvals", () => {
       expect(thirdBody.error.data.code).toBe("approval_required");
       expect(thirdBody.error.data.approvalId).toBe(approvalId);
 
-      const state = (await (await h.request("/admin/state", { headers: ADMIN_HEADERS })).json()) as any;
+      const state = (await (await h.request("/admin/state", { headers: adminHeaders })).json()) as any;
       expect(state.entio.requests.some((r: any) => r.status === "invalid")).toBe(true);
       const stillPending = state.approvals.find((a: any) => a.id === approvalId);
       expect(stillPending.status).toBe("pending");
@@ -599,7 +602,7 @@ describe("Gateway Entio-signed approvals", () => {
   });
 
   it("a conclusion bound to different content or an expired window is rejected", async () => {
-    const { h, token } = await setupApprovalFixture();
+    const { h, token, adminHeaders, signConclusion } = await setupApprovalFixture();
     const { relay, fetchStub } = createFakeRelay();
     vi.stubGlobal("fetch", fetchStub);
     try {
@@ -631,7 +634,7 @@ describe("Gateway Entio-signed approvals", () => {
       const fourthBody = (await fourth.json()) as any;
       expect(fourthBody.error.data.code).toBe("approval_replay_or_mismatch");
 
-      const state = (await (await h.request("/admin/state", { headers: ADMIN_HEADERS })).json()) as any;
+      const state = (await (await h.request("/admin/state", { headers: adminHeaders })).json()) as any;
       const reasons = state.entio.requests.map((r: any) => r.detail).filter(Boolean) as string[];
       expect(reasons).toContain("conclusion digest does not match the request");
       expect(reasons).toContain("decision window has closed");
@@ -642,7 +645,7 @@ describe("Gateway Entio-signed approvals", () => {
   });
 
   it("ADMIN_DECIDE_ENABLED=false closes the admin-token fallback", async () => {
-    const { h, token } = await setupApprovalFixture({ ADMIN_DECIDE_ENABLED: "false" });
+    const { h, token, adminHeaders } = await setupApprovalFixture({ ADMIN_DECIDE_ENABLED: "false" });
     const { fetchStub } = createFakeRelay();
     vi.stubGlobal("fetch", fetchStub);
     try {
@@ -650,7 +653,7 @@ describe("Gateway Entio-signed approvals", () => {
       const approvalId = ((await first.json()) as any).error.data.approvalId as string;
       const decide = await h.request(`/admin/approvals/${encodeURIComponent(approvalId)}/decide`, {
         method: "POST",
-        headers: ADMIN_HEADERS,
+        headers: adminHeaders,
         body: JSON.stringify({ decision: "approve" }),
       });
       expect(decide.status).toBe(403);
@@ -661,7 +664,7 @@ describe("Gateway Entio-signed approvals", () => {
   });
 
   it("admin-token decide still works when enabled, alongside Entio", async () => {
-    const { h, token } = await setupApprovalFixture();
+    const { h, token, adminHeaders } = await setupApprovalFixture();
     const { fetchStub } = createFakeRelay();
     vi.stubGlobal("fetch", fetchStub);
     try {
@@ -669,7 +672,7 @@ describe("Gateway Entio-signed approvals", () => {
       const approvalId = ((await first.json()) as any).error.data.approvalId as string;
       const decide = await h.request(`/admin/approvals/${encodeURIComponent(approvalId)}/decide`, {
         method: "POST",
-        headers: ADMIN_HEADERS,
+        headers: adminHeaders,
         body: JSON.stringify({ decision: "approve", reason: "operator override" }),
       });
       expect(decide.status).toBe(200);
@@ -681,25 +684,26 @@ describe("Gateway Entio-signed approvals", () => {
   });
 
   it("refuses pairing management in demo mode and rejects bad pairing input", async () => {
+    const secret = randomBytes(32).toString("base64url");
     const demo = createHarness({ DEMO_MODE: "true" });
     const demoRes = await demo.request("/admin/entio/pairings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ label: "x", relay: RELAY_ORIGIN, pair: PAIR_ID, secret: "s", pubkey: TEST_PUBKEY_B64 }),
+      body: JSON.stringify({ label: "x", relay: RELAY_ORIGIN, pair: PAIR_ID, secret, pubkey: TEST_PUBKEY_B64 }),
     });
     expect(demoRes.status).toBe(403);
     expect(await demoRes.json()).toMatchObject({ error: "entio_unavailable" });
 
-    const { h } = await setupApprovalFixture();
+    const { h, adminHeaders } = await setupApprovalFixture();
     for (const bad of [
-      { label: "bad label!", relay: RELAY_ORIGIN, pair: PAIR_ID, secret: "s", pubkey: TEST_PUBKEY_B64 },
-      { label: "ok", relay: "https://169.254.169.254/", pair: PAIR_ID, secret: "s", pubkey: TEST_PUBKEY_B64 },
-      { label: "ok", relay: RELAY_ORIGIN, pair: "not-a-uuid", secret: "s", pubkey: TEST_PUBKEY_B64 },
-      { label: "ok", relay: RELAY_ORIGIN, pair: PAIR_ID, secret: "s", pubkey: "AAAA" },
+      { label: "bad label!", relay: RELAY_ORIGIN, pair: PAIR_ID, secret, pubkey: TEST_PUBKEY_B64 },
+      { label: "ok", relay: "https://169.254.169.254/", pair: PAIR_ID, secret, pubkey: TEST_PUBKEY_B64 },
+      { label: "ok", relay: RELAY_ORIGIN, pair: "not-a-uuid", secret, pubkey: TEST_PUBKEY_B64 },
+      { label: "ok", relay: RELAY_ORIGIN, pair: PAIR_ID, secret, pubkey: "AAAA" },
     ]) {
       const res = await h.request("/admin/entio/pairings", {
         method: "POST",
-        headers: ADMIN_HEADERS,
+        headers: adminHeaders,
         body: JSON.stringify(bad),
       });
       expect(res.status).toBe(400);

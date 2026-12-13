@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { lookup } from "node:dns";
 import { describe, expect, it, vi } from "vitest";
 import { createModernDownstreamAdapter } from "@meshrix/protocols/mcp/modern-downstream";
@@ -28,9 +28,12 @@ const definition: McpEventDefinition = {
     properties: { text: { type: "string" } }
   }
 };
-const key = Buffer.alloc(24, 0x31);
-const replacement = Buffer.alloc(32, 0x32);
-const secret = `whsec_${key.toString("base64")}`;
+function createWebhookSecret(size: number) {
+  const key = randomBytes(size);
+  return { key, secret: `whsec_${key.toString("base64")}` };
+}
+
+const { key, secret } = createWebhookSecret(24);
 const url = "https://receiver.example.com/callback";
 const args = { doc: "doc_1", tag: "work" };
 const params = { name: definition.name, arguments: args, delivery: { mode: "webhook", url, secret } };
@@ -129,8 +132,9 @@ describe("OpenAI MCP Events", () => {
       "X-MCP-Subscription-Id": first.id
     } });
     expect(JSON.parse(verify.body)).toEqual({ type: "verification", challenge: expect.any(String) });
+    const { key: replacement, secret: rotatedSecret } = createWebhookSecret(32);
     const refresh = await rpc("events/subscribe", {
-      ...params, arguments: { tag: "work", doc: "doc_1" }, delivery: { ...params.delivery, secret: `whsec_${replacement.toString("base64")}` }
+      ...params, arguments: { tag: "work", doc: "doc_1" }, delivery: { ...params.delivery, secret: rotatedSecret }
     });
     expect(refresh.body).toMatchObject({ result: { id: first.id } });
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -181,7 +185,9 @@ describe("OpenAI MCP Events", () => {
     const { rpc, fetch, state } = fixture();
     for (const invalid of [
       { name: "unpublished" }, { arguments: { doc: 1 } }, { arguments: { doc: "valid", extra: true } },
-      { delivery: { ...params.delivery, secret: "whsec_abc" } }, { delivery: { ...params.delivery, secret: secret + "=" } },
+      { delivery: { ...params.delivery, secret: key.toString("base64") } },
+      { delivery: { ...params.delivery, secret: secret.slice(0, "whsec_".length + 3) } },
+      { delivery: { ...params.delivery, secret: secret + "=" } },
       { delivery: { ...params.delivery, mode: "stream" } }, { ttlMs: -1 }, { cursor: {} }
     ]) {
       expect((await rpc("events/subscribe", { ...params, ...invalid })).body).toMatchObject({ error: { code: -32602 } });

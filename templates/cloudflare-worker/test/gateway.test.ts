@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, vi } from "vitest";
 
@@ -100,6 +101,16 @@ function createHarness(envOverrides: Partial<GatewayEnv> = {}) {
   };
 }
 
+function createAdminHarness() {
+  const adminToken = randomBytes(32).toString("base64url");
+  const h = createHarness({ DEMO_MODE: "false", ADMIN_TOKEN: adminToken });
+  const adminHeaders = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${adminToken}`,
+  };
+  return { h, adminHeaders };
+}
+
 describe("Cloudflare Worker SSRF validator", () => {
   it("allows valid HTTPS URLs on ports 443 and 8443", () => {
     const cloudflareDnsIp = [1, 1, 1, 1].join(".");
@@ -110,6 +121,7 @@ describe("Cloudflare Worker SSRF validator", () => {
   });
 
   it("blocks non-HTTPS, credentials, non-443/8443 ports, local names, and private/metadata/mapped IPs", () => {
+    const password = randomBytes(32).toString("base64url");
     const rfc1918A = [10, 0, 0, 5].join(".");
     const rfc1918B1 = [172, 16, 0, 1].join(".");
     const rfc1918B2 = [172, 31, 255, 254].join(".");
@@ -118,8 +130,8 @@ describe("Cloudflare Worker SSRF validator", () => {
     const blocked = [
       "http://mcp.example.com/mcp",
       "ftp://mcp.example.com/file",
-      "https://user:secret@mcp.example.com/mcp",
-      "https://token@mcp.example.com/mcp",
+      `https://user:${password}@mcp.example.com/mcp`,
+      `https://${password}@mcp.example.com/mcp`,
       "https://mcp.example.com:8080/mcp",
       "https://mcp.example.com:80/mcp",
       "https://localhost/mcp",
@@ -220,19 +232,19 @@ describe("Meshrix Cloudflare Worker Gateway", () => {
     expect(res503.status).toBe(503);
     expect(await res503.json()).toMatchObject({ error: "admin_token_unconfigured" });
 
-    const configured = createHarness({ DEMO_MODE: "false", ADMIN_TOKEN: "super-secret-admin-token" });
+    const { h: configured, adminHeaders } = createAdminHarness();
     const noAuth = await configured.request("/admin/state");
     expect(noAuth.status).toBe(401);
     const wrongAuth = await configured.request("/admin/state", {
-      headers: { Authorization: "Bearer wrong-token" },
+      headers: { Authorization: `Bearer ${randomBytes(32).toString("base64url")}` },
     });
     expect(wrongAuth.status).toBe(401);
 
-    const okAuth = await configured.request("/admin/state", {
-      headers: { Authorization: "Bearer super-secret-admin-token" },
-    });
+    const okAuth = await configured.request("/admin/state", { headers: adminHeaders });
     expect(okAuth.status).toBe(200);
-    expect(await okAuth.json()).toMatchObject({ demoMode: false, mode: "self-hosted" });
+    const state = await okAuth.json();
+    expect(state).toMatchObject({ demoMode: false, mode: "self-hosted" });
+    expect(JSON.stringify(state)).not.toContain(configured.env.ADMIN_TOKEN);
   });
 
   it("enforces key scoping, revocation, and interpreted JSON Schema 2020-12 validation", async () => {
@@ -487,12 +499,7 @@ describe("Meshrix Cloudflare Worker Gateway", () => {
   });
 
   it("registers validated HTTPS upstream tools and proxies MCP calls with redirect: manual in self-hosted mode", async () => {
-    const adminToken = "self-hosted-operator-secret";
-    const h = createHarness({ DEMO_MODE: "false", ADMIN_TOKEN: adminToken });
-    const adminHeaders = {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${adminToken}`,
-    };
+    const { h, adminHeaders } = createAdminHarness();
 
     // Rejects SSRF upstream URL
     const ssrfRes = await h.request("/admin/tools", {
@@ -582,14 +589,9 @@ describe("Meshrix Cloudflare Worker Gateway", () => {
   });
 
   it("registers declarative upstream request headers, forwards them on tools/call, and never exposes values", async () => {
-    const adminToken = "self-hosted-operator-secret";
-    const h = createHarness({ DEMO_MODE: "false", ADMIN_TOKEN: adminToken });
-    const adminHeaders = {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${adminToken}`,
-    };
+    const { h, adminHeaders } = createAdminHarness();
 
-    const secretValue = "upstream-secret-token-value-9f8e";
+    const secretValue = randomBytes(32).toString("base64url");
     const regRes = await h.request("/admin/tools", {
       method: "POST",
       headers: adminHeaders,
@@ -674,12 +676,7 @@ describe("Meshrix Cloudflare Worker Gateway", () => {
   });
 
   it("rejects invalid upstream request headers at registration with upstream_mcp_headers_invalid", async () => {
-    const adminToken = "self-hosted-operator-secret";
-    const h = createHarness({ DEMO_MODE: "false", ADMIN_TOKEN: adminToken });
-    const adminHeaders = {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${adminToken}`,
-    };
+    const { h, adminHeaders } = createAdminHarness();
 
     const invalidHeaderBodies: unknown[] = [
       "not-an-object",
@@ -706,12 +703,7 @@ describe("Meshrix Cloudflare Worker Gateway", () => {
   });
 
   it("restores a consumed permit when the upstream request provably never left the gateway", async () => {
-    const adminToken = "self-hosted-operator-secret";
-    const h = createHarness({ DEMO_MODE: "false", ADMIN_TOKEN: adminToken });
-    const adminHeaders = {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${adminToken}`,
-    };
+    const { h, adminHeaders } = createAdminHarness();
 
     const regRes = await h.request("/admin/tools", {
       method: "POST",
@@ -849,12 +841,7 @@ describe("Meshrix Cloudflare Worker Gateway", () => {
   });
 
   it("keeps a consumed permit and marks the result unknown when the request may have reached upstream", async () => {
-    const adminToken = "self-hosted-operator-secret";
-    const h = createHarness({ DEMO_MODE: "false", ADMIN_TOKEN: adminToken });
-    const adminHeaders = {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${adminToken}`,
-    };
+    const { h, adminHeaders } = createAdminHarness();
 
     await h.request("/admin/tools", {
       method: "POST",
@@ -963,12 +950,7 @@ describe("Meshrix Cloudflare Worker Gateway", () => {
   });
 
   it("returns upstream_redirect_refused to the client when the upstream answers 302", async () => {
-    const adminToken = "self-hosted-operator-secret";
-    const h = createHarness({ DEMO_MODE: "false", ADMIN_TOKEN: adminToken });
-    const adminHeaders = {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${adminToken}`,
-    };
+    const { h, adminHeaders } = createAdminHarness();
 
     const regRes = await h.request("/admin/tools", {
       method: "POST",
@@ -1126,9 +1108,7 @@ describe("Meshrix Cloudflare Worker Gateway", () => {
   }
 
   it("establishes a stateful upstream session ahead of tools/call, carries the session id, and reuses it", async () => {
-    const adminToken = "self-hosted-operator-secret";
-    const h = createHarness({ DEMO_MODE: "false", ADMIN_TOKEN: adminToken });
-    const adminHeaders = { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` };
+    const { h, adminHeaders } = createAdminHarness();
     const { token } = await registerUpstreamTool(h, adminHeaders);
 
     const upstream = createStatefulUpstreamStub();
@@ -1169,9 +1149,7 @@ describe("Meshrix Cloudflare Worker Gateway", () => {
   });
 
   it("re-handshakes once on 404 for idempotent tools and never replays non-idempotent tools", async () => {
-    const adminToken = "self-hosted-operator-secret";
-    const h = createHarness({ DEMO_MODE: "false", ADMIN_TOKEN: adminToken });
-    const adminHeaders = { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` };
+    const { h, adminHeaders } = createAdminHarness();
     const { token } = await registerUpstreamTool(h, adminHeaders, "crm.get_contact", true);
     const { token: mutatingToken } = await registerUpstreamTool(h, adminHeaders, "crm.mutate_contact", false);
 
@@ -1235,9 +1213,7 @@ describe("Meshrix Cloudflare Worker Gateway", () => {
   });
 
   it("returns upstream_handshake_failed before dispatching tools/call when initialize fails", async () => {
-    const adminToken = "self-hosted-operator-secret";
-    const h = createHarness({ DEMO_MODE: "false", ADMIN_TOKEN: adminToken });
-    const adminHeaders = { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` };
+    const { h, adminHeaders } = createAdminHarness();
     const { token } = await registerUpstreamTool(h, adminHeaders);
 
     const fetchStub = vi.fn(async (_url: unknown, init?: RequestInit) => {
@@ -1270,9 +1246,7 @@ describe("Meshrix Cloudflare Worker Gateway", () => {
   });
 
   it("returns upstream_session_expired when re-handshake still fails to hold a session", async () => {
-    const adminToken = "self-hosted-operator-secret";
-    const h = createHarness({ DEMO_MODE: "false", ADMIN_TOKEN: adminToken });
-    const adminHeaders = { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` };
+    const { h, adminHeaders } = createAdminHarness();
     const { token } = await registerUpstreamTool(h, adminHeaders);
 
     const upstream = createStatefulUpstreamStub({ expireSessionsAfterHandshake: true });
