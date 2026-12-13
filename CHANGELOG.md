@@ -4,18 +4,25 @@ All notable changes to Meshrix.js are recorded here.
 
 ## Unreleased
 
+No unreleased changes.
+
+## [0.4.3] - 2026-12-13
+
+- Added opt-in OpenAI MCP Events support for MCP 2.0 and Streamable HTTP.
+  Subscriptions use OAuth 2.1 resource binding and Standard Webhooks to
+  wake agents without polling.
 - Added the protocol-neutral Dual-Channel Presence Confirmation contract in
-  `@meshrix/contracts/presence-confirmation`: closed request validation,
-  bounded TTLs, deterministic canonical signature bytes, and fail-closed P-256
-  receipt verification for implementations that race local device approval
-  with a hardware-signed mobile decision.
-- Documented the managed-endpoint, MCP Events, and hosted/self-hosted presence
-  confirmation integration boundaries added for the next release line.
+  `@meshrix/contracts/presence-confirmation`, with bounded request lifetimes,
+  canonical signature bytes, and P-256 receipt verification for local and
+  mobile approval flows.
+- Added layered workspace documents. Child workspaces inherit readable
+  project rules separately from local notes. Rule changes require reviewed
+  proposals and reject stale revisions.
+- Unified the Meshrix brand mark, Console icon, and favicon.
 - Renamed the embeddable gateway engine library from `@meshrix/gateway` to
   `@meshrix/kernel` (`packages/gateway` → `packages/kernel`); all internal
   consumers, registries, and documentation updated. The previously published
-  `@meshrix/gateway` package is superseded by `@meshrix/kernel` at the next
-  release and will be deprecated on npm afterward.
+  `@meshrix/gateway` package is superseded by `@meshrix/kernel`.
 - Added `@meshrix/lite`, a standalone governed MCP gateway product
   (`apps/mcp-gateway-installer`, bin `meshrix-lite`): Operation Permission,
   toolRisk policy, in-memory permits, remoteAuth, allowedOrigins, pinned-HTTPS
@@ -25,6 +32,11 @@ All notable changes to Meshrix.js are recorded here.
   `pactium`, and `smol-toml` optional via `peerDependenciesMeta`, so scoped
   products that bundle foundation no longer pull native integrations they
   never load.
+- Changed registry checks to inspect the release archives and their bundled
+  dependencies instead of packing the workspace checkout directly.
+- Updated locked dependencies to address high-severity advisories, isolated
+  smoke-test keys, and tightened checks that keep Model Gateway service
+  contracts out of the Console build.
 
 ## [0.4.2] - 2026-11-01
 

@@ -48,7 +48,7 @@ const UPSTREAM_SESSION_HINT_PATTERN = /session|initializ/iu;
 const MAX_UPSTREAM_SESSION_ENTRIES = 128;
 const GATEWAY_UPSTREAM_CLIENT_INFO = Object.freeze({
   name: "meshrix-cloudflare-gateway",
-  version: "0.4.2",
+  version: "0.4.3",
 });
 
 const textEncoder = new TextEncoder();

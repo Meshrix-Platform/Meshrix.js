@@ -3,7 +3,7 @@
   "protocol": "v0.0.1:meshrix:client-adapter-json-stdio-1",
   "target": "opencode",
   "label": "OpenCode",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "packageName": "@meshrix/agent-opencode-adapter",
   "entrypoint": "adapter.mjs",
   "commandNames": [

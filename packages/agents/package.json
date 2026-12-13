@@ -1,6 +1,6 @@
 {
   "name": "@meshrix/agents",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Meshrix.js agent library, collaboration, relay domain, memory/context contracts",
   "license": "Apache-2.0",
   "engines": {
@@ -101,9 +101,9 @@
   },
   "private": true,
   "peerDependencies": {
-    "@meshrix/contracts": "0.4.2",
-    "@meshrix/foundation": "0.4.2",
-    "@meshrix/protocols": "0.4.2",
+    "@meshrix/contracts": "0.4.3",
+    "@meshrix/foundation": "0.4.3",
+    "@meshrix/protocols": "0.4.3",
     "better-sqlite3": "^12.9.0"
   }
 }

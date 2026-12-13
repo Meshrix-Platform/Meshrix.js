@@ -1,6 +1,6 @@
 {
   "name": "@meshrix/protocols",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Meshrix.js MCP, HTTP, pubsub, and agent-sync protocol contracts and adapters",
   "license": "Apache-2.0",
   "engines": {
@@ -206,9 +206,9 @@
     "ajv": "^8.20.0"
   },
   "peerDependencies": {
-    "@meshrix/client-adapter-kit": "0.4.2",
-    "@meshrix/contracts": "0.4.2",
-    "@meshrix/foundation": "0.4.2",
+    "@meshrix/client-adapter-kit": "0.4.3",
+    "@meshrix/contracts": "0.4.3",
+    "@meshrix/foundation": "0.4.3",
     "undici": "^8.14.1"
   }
 }

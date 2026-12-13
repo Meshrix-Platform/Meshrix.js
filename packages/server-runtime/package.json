@@ -1,6 +1,6 @@
 {
   "name": "@meshrix/server-runtime",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Meshrix.js composition root, state stores, jobs, workers, product API",
   "license": "Apache-2.0",
   "engines": {
@@ -358,12 +358,12 @@
   },
   "private": true,
   "peerDependencies": {
-    "@meshrix/agents": "0.4.2",
-    "@meshrix/capabilities": "0.4.2",
-    "@meshrix/contracts": "0.4.2",
-    "@meshrix/foundation": "0.4.2",
-    "@meshrix/kernel": "0.4.2",
-    "@meshrix/protocols": "0.4.2",
+    "@meshrix/agents": "0.4.3",
+    "@meshrix/capabilities": "0.4.3",
+    "@meshrix/contracts": "0.4.3",
+    "@meshrix/foundation": "0.4.3",
+    "@meshrix/kernel": "0.4.3",
+    "@meshrix/protocols": "0.4.3",
     "better-sqlite3": "^12.9.0",
     "pactium": "0.8.4"
   }
