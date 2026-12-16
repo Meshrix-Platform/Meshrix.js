@@ -276,6 +276,28 @@ function permissionRecording(f: any) {
 }
 
 describe("managed endpoint durable authority and canonical dispatch", () => {
+  it("keeps poll validation ahead of claiming and preserves the HTTP envelope", async () => {
+    await withFixture(async (f) => {
+      const poll = (body: unknown) => dispatchManagedHttp(f, "endpoints.worker.poll", body);
+      const { input } = await f.enroll();
+      expect((await dispatchManagedHttp(f, "endpoints.tasks.submit", input)).status).toBe(202);
+      for (const body of [
+        { batchSize: 9 }, { batchSize: 16 }, { batchSize: 17 }, { batchSize: null },
+        { waitMs: 60_001 }, { leaseTimeoutMs: 4999 }, { leaseTimeoutMs: 300_001 },
+        { acknowledgedPermissionIds: ["invalid"] }, { acknowledgedPermissionIds: ["abcdefgh", "abcdefgh"] },
+        { maxBatchSize: 16 }
+      ]) {
+        expect((await poll(body)).status, JSON.stringify(body)).toBe(400);
+      }
+      expect((await poll({ batchSize: 0 })).body.assignments).toEqual([]);
+      const result = await poll({ batchSize: 8, waitMs: 0, leaseTimeoutMs: 5000 });
+      expect(result.status).toBe(200);
+      expect(result.body.assignments).toHaveLength(1);
+      expect(result.body.assignments[0].leaseSeq).toBe(1);
+      expect((await poll({})).body.assignments).toEqual(result.body.assignments);
+    });
+  });
+
   it("roundtrips opaque permission identities through the actual HTTP dispatcher without secret recording", async () => {
     await withFixture(async (f) => {
       const recording = permissionRecording(f);
