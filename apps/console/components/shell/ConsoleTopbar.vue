@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { ADMIN_ROUTE_REGISTRY } from "../../router/admin-route-registry.ts";
+import { useCurrentAdminDestination } from "../../composables/console-admin-destination";
 import { openConsoleCommandPalette, resolveAdminSectionLabel } from "../../composables/console-command-palette-controller";
 import { useServerConsoleShellContext } from "#meshrix/console/server-console-shell-context";
 import {
@@ -17,7 +17,6 @@ const {
   isAuthenticated,
 } = useServerConsoleShellContext().access;
 const {
-  activeRouteAdminView,
   activeRouteView,
   localizedViewTitle,
   sideNavCollapsed,
@@ -41,15 +40,12 @@ const {
 
 const commandKeyLabel = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
 const topbarUserName = computed(() => currentUser.value?.username || currentUser.value?.displayName || "");
+const destination = useCurrentAdminDestination();
 const breadcrumbSectionLabel = computed(() => {
   if (!isAuthenticated.value || activeRouteView.value !== "admin") {
     return "";
   }
-  const entry = ADMIN_ROUTE_REGISTRY.find((candidate: any) => candidate.viewKey === activeRouteAdminView.value);
-  if (!entry) {
-    return "";
-  }
-  return resolveAdminSectionLabel(entry.section, msg.value);
+  return resolveAdminSectionLabel(destination.value.section, msg.value);
 });
 const serviceAddressMenuRef = ref<HTMLElement | null>(null);
 const serviceAddressMenuOpen = ref(false);
@@ -78,6 +74,7 @@ let sideNavOverlayQuery: MediaQueryList | null = null;
 
 function syncSideNavOverlay(event: MediaQueryList | MediaQueryListEvent) {
   sideNavOverlay.value = event.matches;
+  if (!event.matches) sideNavOpen.value = false;
 }
 
 function toggleSideNav() {
@@ -205,6 +202,19 @@ onBeforeUnmount(() => {
           <path d="M8 16H3v5"/>
         </svg>
       </button>
+    </div>
+
+    <div class="topbar-heading">
+      <nav class="topbar-breadcrumb" :aria-label="tt('当前位置')">
+        <template v-if="breadcrumbSectionLabel">
+          <span class="topbar-breadcrumb-section">{{ breadcrumbSectionLabel }}</span>
+          <span class="topbar-breadcrumb-separator" aria-hidden="true">/</span>
+        </template>
+        <h2 class="topbar-page-title">{{ isAuthenticated ? localizedViewTitle : tt('登录') }}</h2>
+      </nav>
+    </div>
+
+    <div class="topbar-status" :aria-label="tt('当前状态')">
       <button
         class="tool-button tool-button-ghost topbar-palette-trigger"
         type="button"
@@ -220,19 +230,6 @@ onBeforeUnmount(() => {
         <span class="topbar-search-label">{{ msg.topbar.commandSearch }}</span>
         <kbd>{{ commandKeyLabel }}</kbd>
       </button>
-    </div>
-
-    <div class="topbar-heading">
-      <nav class="topbar-breadcrumb" :aria-label="tt('当前位置')">
-        <template v-if="breadcrumbSectionLabel">
-          <span class="topbar-breadcrumb-section">{{ breadcrumbSectionLabel }}</span>
-          <span class="topbar-breadcrumb-separator" aria-hidden="true">/</span>
-        </template>
-        <h2 class="topbar-page-title">{{ isAuthenticated ? localizedViewTitle : tt('登录') }}</h2>
-      </nav>
-    </div>
-
-    <div class="topbar-status" :aria-label="tt('当前状态')">
       <div ref="serviceAddressMenuRef" class="service-address-menu">
         <button
           class="url-badge service-url-badge service-url-trigger"
@@ -296,7 +293,8 @@ onBeforeUnmount(() => {
 }
 
 .topbar-palette-trigger {
-  min-width: 196px;
+  min-width: 210px;
+  margin-right: var(--space-2);
   gap: var(--space-2);
   justify-content: flex-start;
   border-color: var(--console-rule);
@@ -306,7 +304,7 @@ onBeforeUnmount(() => {
 
 .topbar-palette-trigger kbd {
   margin-left: auto;
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   font-family: var(--font-sans);
   color: var(--console-ink-secondary);
 }
@@ -317,6 +315,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 1000px) {
   .topbar-palette-trigger {
+    margin-right: 0;
     width: 34px;
     min-width: 34px;
     padding: 0;

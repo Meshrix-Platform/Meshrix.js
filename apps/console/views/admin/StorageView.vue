@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../../components/ConsolePageHeader.vue";
 import StorageDiscoveryCard from "../../components/admin/storage/StorageDiscoveryCard.vue";
 import StorageOverviewCard from "../../components/admin/storage/StorageOverviewCard.vue";
 import StorageRuntimeCard from "../../components/admin/storage/StorageRuntimeCard.vue";
@@ -11,10 +12,13 @@ provideStorageView(storageView);
 </script>
 
 <template>
-  <section id="storage" class="detail-grid">
-    <StorageOverviewCard />
-    <StorageRuntimeCard />
-    <StorageDiscoveryCard />
-    <StorageSessionCard />
-  </section>
+  <div class="console-stack">
+    <ConsolePageHeader page="overview" />
+    <section id="storage" class="detail-grid">
+      <StorageOverviewCard />
+      <StorageRuntimeCard />
+      <StorageDiscoveryCard />
+      <StorageSessionCard />
+    </section>
+  </div>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../../components/ConsolePageHeader.vue";
 import { computed } from "vue";
 import OptionBar from "@meshrix/ui-console/option-bar";
 import ConsoleInlineAlert from "../../components/ConsoleInlineAlert.vue";
@@ -65,11 +66,12 @@ const localizedArchiveOptions = computed(() => tagManagementArchiveOptions.map((
 <template>
   <section class="tag-management-layout">
     <section class="surface-card tag-management-control-panel">
-      <div class="section-header">
-        <div>
-          <h3>{{ tagManagementText("标签管理", "Tag Management") }}</h3>
-          <p>{{ tagManagementText("维护标签与角色的定义、层级、投影与审计。", "Manage tag and role definitions, hierarchy, projections, and audit history.") }}</p>
-        </div>
+      <ConsolePageHeader page="tagManagement">
+        <button class="table-action" type="button" :disabled="saving" @click="rebuildProjections">
+          {{ tagManagementText("重建投影", "Rebuild Projections") }}
+        </button>
+        <button class="tool-button" type="button" @click="startNewTag">{{ tagManagementText("新建标签", "New Tag") }}</button>
+        <template #description>
         <div class="section-tags">
           <span>{{ tagManagementText("全部", "Total") }} {{ tagStats.total }}</span>
           <span>{{ tagManagementText("启用", "Active") }} {{ tagStats.active }}</span>
@@ -77,17 +79,12 @@ const localizedArchiveOptions = computed(() => tagManagementArchiveOptions.map((
           <span>{{ tagManagementText("投影", "Projections") }} {{ tagStats.projections }}</span>
           <span>{{ tagManagementText("审计", "Audit") }} {{ tagStats.audit }}</span>
         </div>
-      </div>
+        </template>
+      </ConsolePageHeader>
       <div class="filter-control-grid tag-management-filters">
         <OptionBar v-model="kindFilter" :label="tagManagementText('类型', 'Type')" :options="localizedKindOptions" />
         <OptionBar v-model="statusFilter" :label="tagManagementText('状态', 'Status')" :options="localizedStatusOptions" />
         <OptionBar v-model="includeArchived" :label="tagManagementText('显示范围', 'Visibility')" :options="localizedArchiveOptions" />
-      </div>
-      <div class="source-actions tag-management-actions">
-        <button class="table-action" type="button" :disabled="saving" @click="rebuildProjections">
-          {{ tagManagementText("重建投影", "Rebuild Projections") }}
-        </button>
-        <button class="tool-button" type="button" @click="startNewTag">{{ tagManagementText("新建标签", "New Tag") }}</button>
       </div>
     </section>
 
@@ -127,10 +124,7 @@ const localizedArchiveOptions = computed(() => tagManagementArchiveOptions.map((
   gap: var(--space-4);
 }
 
-.tag-management-actions {
-  justify-content: flex-end;
-  margin-top: var(--space-3);
-}
+.tag-management-control-panel { display: grid; gap: var(--space-4); }
 
 .tag-management-grid {
   display: grid;

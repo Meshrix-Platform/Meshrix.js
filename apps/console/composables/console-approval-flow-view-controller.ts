@@ -1,4 +1,4 @@
-import { computed, onMounted, reactive } from "vue";
+import { computed, onMounted, reactive, watch, type Ref } from "vue";
 import { formatMachineDate } from "@meshrix/ui-console/console-format-utils";
 import {
   confirmConsoleAction,
@@ -768,7 +768,7 @@ export function createApprovalFlowActionGuard() : any {
   return { isBusy, run };
 }
 
-export function useApprovalFlowViewController() : any {
+export function useApprovalFlowViewController(enabled?: Readonly<Ref<boolean>>) : any {
   const {
   approvalFlowConsole,
 } = useServerConsoleShellContext().approvals;
@@ -911,7 +911,10 @@ export function useApprovalFlowViewController() : any {
   }
 
   onMounted(() : any => {
-    void refreshApprovalFlow({ reset: true });
+    if (!enabled || enabled.value) void refreshApprovalFlow({ reset: true });
+    if (enabled) watch(enabled, allowed => {
+      if (allowed) void refreshApprovalFlow({ reset: true });
+    });
   });
 
   return {

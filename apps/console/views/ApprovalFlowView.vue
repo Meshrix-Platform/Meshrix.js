@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../components/ConsolePageHeader.vue";
 import { computed } from "vue";
 import ApprovalFlowCardList from "../components/approval/ApprovalFlowCardList.vue";
 import SegmentedToggle from "../components/SegmentedToggle.vue";
@@ -42,20 +43,15 @@ const approvalFlowToggleOptions = computed(() =>
     <article
       class="surface-card configuration-alert-card approval-flow-surface"
     >
-      <div class="section-header">
-        <div>
-          <h3>{{ approvalFlowTitle }}</h3>
-          <p>{{ approvalFlowDescription }}</p>
-        </div>
-        <div class="source-actions">
+      <ConsolePageHeader page="approvalFlow" :title="approvalFlowTitle">
+        <template #description>{{ approvalFlowDescription }}</template>
           <SegmentedToggle
             v-model="approvalFlowStatus"
             :options="approvalFlowToggleOptions"
             :aria-label="approvalFlowStatusLabel"
             size="small"
           />
-        </div>
-      </div>
+      </ConsolePageHeader>
 
       <ApprovalFlowCardList />
     </article>

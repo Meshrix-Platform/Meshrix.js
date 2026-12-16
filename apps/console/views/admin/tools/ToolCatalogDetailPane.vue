@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { ArrowRight } from "@element-plus/icons-vue";
+import { computed } from "vue";
+import StatusPill from "@meshrix/ui-console/status-pill";
+import { consoleMessages, currentConsoleLocale } from "../../../i18n/console";
 import {
   scopeLabel,
   toolRiskLabel,
@@ -13,6 +17,7 @@ import type {
 } from "../../../lib/operation-permission-client";
 import ConsoleEmptyState from "../../../components/ConsoleEmptyState.vue";
 
+const copy = computed(() => consoleMessages[currentConsoleLocale.value].pageLayout);
 const props = withDefaults(
   defineProps<{
     toolset?: OperationPermissionToolGroup | null;
@@ -53,38 +58,39 @@ function renderToolsetLabel(toolsetId: string) {
       </div>
     </div>
 
-    <div
-      v-if="toolset"
-      class="job-table compact-job-table tool-list-table"
-    >
-      <div class="job-table-header">
-        <span>工具</span>
-        <span>来源</span>
-        <span>工具集</span>
-        <span>权限层级</span>
-        <span>风险</span>
-        <span>状态</span>
+    <div v-if="toolset" class="tool-list-table">
+      <div class="tool-row-heading" aria-hidden="true">
+        <span>{{ copy.tool }}</span>
+        <span>{{ copy.risk }}</span>
+        <span>{{ copy.state }}</span>
       </div>
-      <div
+      <details
         v-for="tool in tools"
         :key="tool.id"
-        class="job-row"
+        class="tool-list-entry"
         :data-active="selectedToolId === tool.id"
         :data-tool-id="tool.id"
       >
-        <span data-label="工具">
-          <strong>{{ tool.label }}</strong>
-          <small>{{ tool.id }}</small>
-        </span>
-        <span data-label="来源">
-          <strong>{{ tool.source || "未声明" }}</strong>
-          <small>{{ tool.operationId || "无操作映射" }}</small>
-        </span>
-        <span data-label="工具集">{{ tool.toolsets.map(renderToolsetLabel).join("，") || "未声明" }}</span>
-        <span data-label="权限层级">{{ tool.requiredScopes.map(renderScopeLabel).join("，") || "未声明" }}</span>
-        <span data-label="风险">{{ toolRiskLabel(tool.risk) }}</span>
-        <span data-label="状态">{{ toolStatusLabel(tool.status) }}</span>
-      </div>
+        <summary>
+          <span class="tool-list-name">
+            <strong>{{ tool.label || tool.id }}</strong>
+            <small :title="tool.id">{{ tool.id }}</small>
+          </span>
+          <span class="tool-list-risk">{{ toolRiskLabel(tool.risk) }}</span>
+          <StatusPill
+            :tone="tool.status === 'active' ? 'success' : 'neutral'"
+            :label="toolStatusLabel(tool.status)"
+          />
+          <ArrowRight aria-hidden="true" />
+        </summary>
+        <dl class="tool-list-facts">
+          <dt>{{ copy.tool }}</dt><dd><code>{{ tool.id }}</code></dd>
+          <dt>{{ copy.source }}</dt><dd>{{ tool.source || "未声明" }}</dd>
+          <dt>{{ copy.operation }}</dt><dd>{{ tool.operationId || "无操作映射" }}</dd>
+          <dt>{{ copy.toolset }}</dt><dd>{{ tool.toolsets.map(renderToolsetLabel).join("，") || "未声明" }}</dd>
+          <dt>{{ copy.scopes }}</dt><dd>{{ tool.requiredScopes.map(renderScopeLabel).join("，") || "未声明" }}</dd>
+        </dl>
+      </details>
     </div>
 
     <ConsoleEmptyState v-else-if="groupsCount === 0" title="尚未加载工具目录" />

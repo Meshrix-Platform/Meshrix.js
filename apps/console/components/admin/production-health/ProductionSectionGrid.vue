@@ -62,13 +62,15 @@ defineProps<{
 
 .production-section-grid > .production-section-card {
   margin-top: 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--console-rule);
 }
 
 .production-section-card {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  height: 100%;
+  height: auto;
   min-width: 0;
 }
 
@@ -104,14 +106,15 @@ defineProps<{
 .production-gate-chips span {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
+  min-height: 24px;
+  overflow-wrap: anywhere;
   padding: 0 var(--space-2);
   border: 1px solid var(--console-rule);
   border-radius: var(--radius-sm);
   background: var(--console-frame);
   color: var(--console-ink-secondary);
-  font-size: var(--text-base);
-  font-weight: var(--font-semibold);
+  font-size: var(--text-md);
+  font-weight: var(--font-medium);
 }
 
 .production-gate-chips span[data-tone="success"] {
@@ -134,7 +137,7 @@ defineProps<{
 
 @media (max-width: 1120px) {
   .production-section-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   }
 }
 </style>

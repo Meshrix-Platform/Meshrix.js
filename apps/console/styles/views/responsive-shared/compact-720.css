@@ -4,7 +4,7 @@
   }
 
   .view-content {
-    padding: var(--space-4);
+    --console-gutter: var(--space-4);
   }
 
   .topbar {

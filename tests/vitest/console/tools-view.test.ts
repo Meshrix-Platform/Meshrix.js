@@ -202,6 +202,14 @@ describe("ToolsView behavior", () : any => {
     expect(wrapper.text()).toContain("未声明");
     expect(wrapper.text()).toContain("无操作映射");
     expect(wrapper.text()).toContain("未知");
+    const tool = wrapper.get('[data-tool-id="repo.status"]');
+    expect(tool.element.tagName).toBe("DETAILS");
+    expect(tool.attributes("open")).toBeUndefined();
+    expect(tool.get("summary").text()).toContain("Repository Status");
+    expect(tool.get("summary").text()).not.toContain("Repository Read");
+    await tool.get("summary").trigger("click");
+    expect(tool.attributes("open")).toBeDefined();
+    expect(tool.get("dl").text()).toContain("Repository Read");
 
     const governanceHarness: any = mountToolsView("toolGovernance");
     expect(governanceHarness.wrapper.text()).toContain("档案 1");
@@ -239,7 +247,7 @@ describe("ToolsView behavior", () : any => {
   it("renders stats and audit rows with percentages and empty fallbacks", () : any => {
     const { wrapper } = mountToolsView("toolStats");
 
-    expect(wrapper.text()).toContain("工具统计");
+    expect(wrapper.text()).toContain("调用统计");
     expect(wrapper.text()).toContain("工具 1/2");
     expect(wrapper.text()).toContain("调用总量");
     expect(wrapper.text()).toContain("20");

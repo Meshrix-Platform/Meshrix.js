@@ -169,7 +169,7 @@ async function main() : Promise<any> {
     `ADMIN_ROUTE_REGISTRY references non-existent component files:\n- ${missingComponents.join("\n- ")}`
   );
 
-  // Check 4a: Every registered admin route has a discoverable side-nav entry.
+  // Check 4a: Reach each admin route through the sidebar or a gated action on its parent page.
   const sideNavDirectory: any = path.join(repoRoot, "apps", "console", "components", "shell", "side-nav");
   const sideNavFiles: any = (await fs.readdir(sideNavDirectory))
     .filter((name?: any) : any => name.endsWith(".vue"));
@@ -179,7 +179,16 @@ async function main() : Promise<any> {
   const sideNavCalls: any = (functionName?: any, viewKey?: any) : any =>
     sideNavSource.includes(`${functionName}('${viewKey}')`) ||
     sideNavSource.includes(`${functionName}("${viewKey}")`);
-  const missingNavigationEntries: any = entries
+  const sidebarEntries = entries.filter((entry: any) => !entry.parentView);
+  for (const entry of entries.filter((item: any) => item.parentView)) {
+    const parent = sidebarEntries.find((item: any) => item.viewKey === entry.parentView);
+    assert.ok(parent && parent.section === entry.section, `${entry.viewKey} needs a sidebar parent in its section`);
+    const source = await fs.readFile(path.join(repoRoot, "apps", "console", "views", "admin", parent.componentName), "utf8");
+    assert.ok(source.includes(`canAccessAdminView("${entry.viewKey}")`), `${entry.viewKey} must check route access`);
+    assert.ok(source.includes(`to="/admin/${entry.slug}"`), `${parent.viewKey} must link to ${entry.viewKey}`);
+    assert.ok(!sideNavCalls("openAdmin", entry.viewKey), `${entry.viewKey} must not duplicate its page action in the sidebar`);
+  }
+  const missingNavigationEntries: any = sidebarEntries
     .filter((entry?: any) : any =>
       !sideNavCalls("canAccessAdminView", entry.viewKey) ||
       !sideNavCalls("openAdmin", entry.viewKey)

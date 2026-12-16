@@ -8,6 +8,7 @@ import ConsoleConfirmDialog from "./ConsoleConfirmDialog.vue";
 import ConsoleDescriptionList from "./ConsoleDescriptionList.vue";
 import ConsoleEmptyState from "./ConsoleEmptyState.vue";
 import ConsoleInlineAlert from "./ConsoleInlineAlert.vue";
+import ConsolePageHeader from "./ConsolePageHeader.vue";
 import ConsoleSkeleton from "./ConsoleSkeleton.vue";
 import ConsoleToastHost from "./ConsoleToastHost.vue";
 import DataTable from "./DataTable.vue";
@@ -28,14 +29,14 @@ import StatusPill from "@meshrix/ui-console/status-pill";
 import UploadFileListCard from "./UploadFileListCard.vue";
 import WorkspaceFileTree from "./WorkspaceFileTree.vue";
 
-export { BinaryCheckbox, BridgeDownloadButton, BrowseSelectButton, ConfigFloatingPanel, ConfigFoldCard, ConfigListSummaryBubble, ConsoleConfirmDialog, ConsoleDescriptionList, ConsoleEmptyState, ConsoleInlineAlert, ConsoleSkeleton, ConsoleToastHost, DataTable, FeatureToggle, HelpTooltip, HistorySessionPanel, JsonConfigFileEditor, MeshrixJsMark, MeshrixTabs, MultiChoiceCardGroup, OptionBar, SafeHtmlBlock, ScopeSelector, SegmentedProgressBar, SegmentedToggle, SplitToggleCard, StatusPill, UploadFileListCard, WorkspaceFileTree };
+export { BinaryCheckbox, BridgeDownloadButton, BrowseSelectButton, ConfigFloatingPanel, ConfigFoldCard, ConfigListSummaryBubble, ConsoleConfirmDialog, ConsoleDescriptionList, ConsoleEmptyState, ConsoleInlineAlert, ConsolePageHeader, ConsoleSkeleton, ConsoleToastHost, DataTable, FeatureToggle, HelpTooltip, HistorySessionPanel, JsonConfigFileEditor, MeshrixJsMark, MeshrixTabs, MultiChoiceCardGroup, OptionBar, SafeHtmlBlock, ScopeSelector, SegmentedProgressBar, SegmentedToggle, SplitToggleCard, StatusPill, UploadFileListCard, WorkspaceFileTree };
 
 export type CommonComponentRegistration = {
   name: string;
   file: string;
   /** Component ownership tier: Tier 1 = packages/ui-console/src primitive, Tier 2 = console commons (components root). */
   tier: "1" | "2";
-  category: "choice" | "picker" | "history" | "result" | "config" | "render" | "progress" | "feedback" | "action";
+  category: "layout" | "choice" | "picker" | "history" | "result" | "config" | "render" | "progress" | "feedback" | "action";
   description: string;
   usageRule: string;
 };
@@ -47,6 +48,14 @@ export const commonComponentReusePolicy: any = [
 ] as const;
 
 export const commonComponentRegistry: CommonComponentRegistration[] = [
+  {
+    name: "ConsolePageHeader",
+    file: "apps/console/components/ConsolePageHeader.vue",
+    tier: "2",
+    category: "layout",
+    description: "页面标题、数量、状态和操作布局。",
+    usageRule: "在页面顶部显示当前任务及操作，业务数据和权限由页面提供。",
+  },
   {
     name: "BinaryCheckbox",
     file: "packages/ui-console/src/BinaryCheckbox.vue",

@@ -100,7 +100,6 @@ function monitorAlertStateStatusLabel(status: unknown) {
     <ConfigFoldCard
       title="历史记录"
       :subtitle="`${monitorAlertHistoryRows.length} 条`"
-      open
     >
       <div v-if="monitorAlertHistoryRows.length" class="job-table compact-job-table monitor-alert-table monitor-alert-history-table">
         <div class="job-table-header">
@@ -145,9 +144,9 @@ function monitorAlertStateStatusLabel(status: unknown) {
           </span>
         </div>
       </div>
-      <ConsoleEmptyState v-if="monitorAlertHistoryRows.length === 0" title="暂无历史记录" />
+      <ConsoleEmptyState v-if="monitorAlertHistoryRows.length === 0" compact title="暂无历史记录" />
     </ConfigFoldCard>
-    <ConfigFoldCard title="报警报文配置 JSON" open>
+    <ConfigFoldCard title="报警报文配置 JSON">
       <div class="monitor-alert-config-editor json-editor">
         <textarea
           v-model="monitorAlertConfigText"

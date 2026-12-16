@@ -151,6 +151,7 @@ const {
 
     <div class="drawer-tabs">
       <MeshrixTabs
+        scrollable
         :model-value="drawerTab"
         :tabs="drawerTabs"
         :panel-ids="drawerPanelIds"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../../ConsolePageHeader.vue";
 import { useOperationPermissionViewContext } from "../../../composables/operationPermissionViewContext";
 import { jsonPreview } from "@meshrix/ui-console/console-format-utils";
 import OptionBar from "@meshrix/ui-console/option-bar";
@@ -16,12 +17,8 @@ const {
 </script>
 
 <template>
-  <article class="surface-card">
-    <div class="section-header">
-      <div>
-        <h3>策略裁决预览</h3>
-      </div>
-    </div>
+  <article class="surface-card tool-report">
+    <ConsolePageHeader page="toolGovernance" />
     <div class="form-grid compact-form-grid">
       <OptionBar
         v-model="policyPreviewToolId"

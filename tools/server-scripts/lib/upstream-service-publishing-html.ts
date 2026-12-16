@@ -142,61 +142,61 @@ const OPERATION_MANUAL: Readonly<Record<string, any>> = Object.freeze({
     purpose: ["Establish the human administrator identity used by every subsequent governance action.", "建立后续所有治理操作所依赖的人类管理员身份。"]
   },
   "console-organization-permissions": {
-    location: ["Open Permissions → Organization Structure (/admin/organization-governance).", "进入“权限 → 组织架构”（/admin/organization-governance）。"],
+    location: ["Open Organization → Organization Structure (/admin/organization-governance).", "进入“组织管理 → 组织架构”（/admin/organization-governance）。"],
     action: ["Choose the Group template, validate it, publish it, and inspect the hierarchy, template tags, and scoped administrator roles.", "选择“集团”模板，完成验证与发布，并检查组织层级、模板标签和各级管理员角色。"],
     result: ["A published organization baseline with five hierarchy nodes, governed tags, and matching administrator-role projections.", "生成已发布的组织治理基线，包含五个层级节点、受治理标签及对应管理员角色投影。"],
     purpose: ["Define which organizational scope can receive credentials, discover tools, and administer subordinate resources.", "定义哪些组织范围可以获得密钥、发现工具并管理下级资源。"]
   },
   "console-upstream-basic-config": {
-    location: ["Open Services → Publish Service and the service information tab (/admin/publish-upstream-service).", "进入“服务 → 发布服务”，打开服务信息页签（/admin/publish-upstream-service）。"],
+    location: ["Open Services & Tools → Upstream Services, choose Publish Service and open the service information tab (/admin/publish-upstream-service).", "进入“服务与工具 → 上游服务”，点击右上角的“发布服务”，打开服务信息页签（/admin/publish-upstream-service）。"],
     action: ["Import the verified JSON descriptor and load it into the editor; review the service identity, protocol, target, and health route.", "导入已验证的 JSON 描述文件并加载到编辑器，检查服务标识、协议、目标和健康检查路径。"],
     result: ["A browser publishing draft bound to the exact downloadable JSON configuration.", "生成与可下载真实 JSON 配置精确绑定的浏览器发布草稿。"],
     purpose: ["Describe the upstream service through a closed, reviewable configuration before publishing it.", "在发布前用封闭且可审查的配置描述上游服务。"]
   },
   "console-upstream-operation-config": {
-    location: ["Stay in Services → Publish Service and open Advanced JSON.", "停留在“服务 → 发布服务”，打开“高级 JSON”。"],
+    location: ["Stay on the Publish Service page and open Advanced JSON.", "停留在“发布服务”页，打开“高级 JSON”。"],
     action: ["Review both conversion operations, especially the artifact_multipart request mapping and multipart maxBytes limit.", "检查两个转换操作，重点确认 artifact_multipart 请求映射和 multipart maxBytes 上限。"],
     result: ["Two governed operation definitions for immediate and approval-required conversion over the same upstream route.", "生成两个受治理的转换操作定义：一个立即执行，一个需要审批，二者指向同一上游路由。"],
     purpose: ["Bind file transport, limits, risk, and approval behavior before the gateway can expose the operation.", "在网关暴露操作前绑定文件传输、大小限制、风险和审批行为。"]
   },
   "console-upstream-published": {
-    location: ["Stay in Services → Publish Service (/admin/publish-upstream-service).", "停留在“服务 → 发布服务”（/admin/publish-upstream-service）。"],
+    location: ["Stay on the Publish Service page (/admin/publish-upstream-service).", "停留在“发布服务”页（/admin/publish-upstream-service）。"],
     action: ["Select Publish and wait for the Console to report successful publication and runtime health.", "点击“发布”，等待管控台显示发布成功和运行时健康检查通过。"],
     result: ["A durable service revision loaded by the gateway with healthy upstream endpoints.", "生成由网关加载的持久服务修订，并确认上游端点健康。"],
     purpose: ["Make the service executable only after the manifest, gateway snapshot, and permission catalog agree.", "仅在清单、网关快照和权限目录一致后，才让服务具备可执行性。"]
   },
   "console-published-tool": {
-    location: ["Open Tools → Tool List (/admin/tool-list).", "进入“工具 → 工具列表”（/admin/tool-list）。"],
+    location: ["Open Services & Tools → Tool List (/admin/tool-list).", "进入“服务与工具 → 工具列表”（/admin/tool-list）。"],
     action: ["Search for the published service and confirm that its operation appears in the governed tool catalog.", "搜索刚发布的服务，确认对应操作已经出现在受治理工具目录中。"],
     result: ["A discoverable MCP tool projection linked to the published service operation.", "生成与已发布服务操作关联、可被发现的 MCP 工具投影。"],
     purpose: ["Verify that publication reached the discovery surface without bypassing organization and permission policy.", "验证发布结果已到达发现层，同时没有绕过组织与权限策略。"]
   },
   "console-api-key-generated": {
-    location: ["Open Permissions → Key Distribution (/admin/api-key-distribution).", "进入“权限 → 密钥分发”（/admin/api-key-distribution）。"],
+    location: ["Open Access & Grants → Agent Access (/admin/api-key-distribution).", "进入“接入与授权 → Agent 接入”（/admin/api-key-distribution）。"],
     action: ["Create an organization-scoped workload key, copy it only during the one-time reveal, distribute it to the client, then dismiss the plaintext permanently.", "创建限定组织范围的工作负载密钥，仅在一次性显示期间复制并分发给客户端，随后永久关闭明文。"],
     result: ["A redacted distributed-key record bound to the Team scope, allowed tools, capabilities, limits, and expiry.", "生成一条经过遮盖的已分发密钥记录，并绑定团队范围、允许工具、能力、使用限制和有效期。"],
     purpose: ["Give the MCP workload a verifiable non-forgeable identity with least-privilege authority and revocation control.", "为 MCP 工作负载提供不可伪造、可验证的身份，并具备最小权限与撤销控制。"]
   },
   "console-downstream-agent-configured": {
-    location: ["Remain in Permissions → Key Distribution (/admin/api-key-distribution).", "停留在“权限 → 密钥分发”（/admin/api-key-distribution）。"],
+    location: ["Remain in Access & Grants → Agent Access (/admin/api-key-distribution).", "停留在“接入与授权 → Agent 接入”（/admin/api-key-distribution）。"],
     action: ["Configure the real downstream connector through MESHRIX_MCP_TOKEN or token stdin, while the client stores only the environment-variable placeholder.", "通过 MESHRIX_MCP_TOKEN 或标准输入密钥配置真实下游连接器，客户端仅保存环境变量占位符。"],
     result: ["The installed connector uses the pre-issued organization-scoped API Key as its only ordinary MCP credential.", "已安装连接器仅使用预签发的组织范围 API Key 作为普通 MCP 凭证。"],
     purpose: ["Bind the real downstream configuration action to a privacy-safe operator-visible handoff.", "将真实下游配置动作绑定到隐私安全、操作员可见的交付说明。"]
   },
   "console-operation-approval-pending": {
-    location: ["Open Approval Flow and select pending operation decisions (/approval).", "进入“审批流”，查看待处理的操作审批（/approval）。"],
+    location: ["Open Approvals and select pending operation decisions (/approval).", "进入“审批”，查看待处理的操作审批（/approval）。"],
     action: ["Inspect each convert-require-approval-debug request and approve the current decision layer.", "检查每个 convert-require-approval-debug 请求，并批准当前审批层。"],
     result: ["One bounded execution permit for each approved conversion request; no upstream conversion has run yet.", "为每个已批准转换请求生成一次有界执行许可；此时上游转换尚未执行。"],
     purpose: ["Separate the authorization decision from the external side effect and prevent approval from becoming standing authority.", "将授权决定与外部副作用分离，防止一次审批演变成长期权限。"]
   },
   "console-operation-approval-completed": {
-    location: ["Remain in Approval Flow and switch to all operation records.", "停留在“审批流”，切换到全部操作记录。"],
+    location: ["Remain in Approvals and switch to all operation records.", "停留在“审批”，切换到全部操作记录。"],
     action: ["Confirm that each approved conversion advanced to completed exactly once.", "确认每个已批准转换都恰好执行一次并进入已完成状态。"],
     result: ["Completed approval records correlated with one resumed conversion per request.", "生成与每个请求单次恢复转换相关联的已完成审批记录。"],
     purpose: ["Prove that the approval was consumed once and could not replay or authorize unrelated work.", "证明审批只被消费一次，不能重放，也不能授权无关操作。"]
   },
   "console-downstream-mcp-call": {
-    location: ["Open Tools → Tool Statistics (/admin/tool-stats).", "进入“工具 → 工具统计”（/admin/tool-stats）。"],
+    location: ["Open Services & Tools → Call Statistics (/admin/tool-stats).", "进入“服务与工具 → 调用统计”（/admin/tool-stats）。"],
     action: ["Refresh the current page and inspect the recent-call audit for both conversion branches and the client matrix.", "刷新当前页面，检查最近调用审计中的两个转换分支及客户端矩阵。"],
     result: ["A closed audit trail from client request through authorization, upstream conversion, PDF artifact retrieval, and cleanup.", "生成从客户端请求、授权、上游转换、PDF 制品获取到清理完成的闭环审计记录。"],
     purpose: ["Confirm the complete MCP-to-upstream path produced the expected artifact and remained traceable without exposing protected identities.", "确认 MCP 到上游的完整链路产出预期制品，并在不暴露受保护身份的前提下保持可追溯。"]

@@ -53,11 +53,12 @@ namespace authority:
 
 | Group | Group | Group |
 | --- | --- | --- |
-| `destructive` | `formField` | `governedConfirm` |
+| `dashboard` | `destructive` | `formField` |
+| `gatewayOverview` | `governedConfirm` | |
 | `journey` | `managedEndpoints` | `overlay` |
-| `publishDraft` | `publishForm` | `publishList` |
-| `publishOutcome` | `readiness` | `secretReveal` |
-| `skeleton` | `toast` | |
+| `pageLayout` | `publishDraft` | `publishForm` |
+| `publishList` | `publishOutcome` | `readiness` |
+| `secretReveal` | `skeleton` | `toast` |
 
 ## Mechanisms in this directory
 

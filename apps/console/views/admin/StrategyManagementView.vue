@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import ConsolePageHeader from "../../components/ConsolePageHeader.vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { usePageRefreshHandler } from "@meshrix/ui-console/page-refresh";
 import {
   isStrategyPreviewCapability,
@@ -59,7 +60,18 @@ async function refreshDescription() {
   }
 }
 
+// A decision describes one exact input and capability. Never leave it
+// attached to an edited request or display a stale in-flight response.
+let previewRevision = 0;
+watch([selectedCapability, previewInput], () => {
+  previewRevision += 1;
+  previewState.value = "empty";
+  previewDecision.value = null;
+  previewError.value = "";
+}, { flush: "sync" });
+
 async function runPreview() {
+  const revision = ++previewRevision;
   previewError.value = "";
   previewDecision.value = null;
   let input: Record<string, unknown>;
@@ -72,6 +84,7 @@ async function runPreview() {
   }
   previewState.value = "loading";
   const result = await previewStrategyCapability(selectedCapability.value, input);
+  if (revision !== previewRevision) return;
   previewState.value = result.state;
   previewDecision.value = result.decision;
   previewError.value = result.error;
@@ -88,91 +101,103 @@ usePageRefreshHandler(
 </script>
 
 <template>
-  <section class="strategy-management-layout" :data-preview-state="previewState">
-    <section class="surface-card strategy-capability-card">
-      <div class="section-header">
-        <div>
-          <h3>可执行策略能力</h3>
-          <p>{{ description?.protocolVersion || "尚无服务端能力描述" }}</p>
+  <div class="console-stack" :data-preview-state="previewState">
+    <ConsolePageHeader page="strategyManagement" />
+    <section class="strategy-management-layout">
+      <section class="surface-card strategy-capability-card">
+        <div class="section-header">
+          <div>
+            <h3>可执行策略能力</h3>
+            <p>{{ description?.protocolVersion || "尚无服务端能力描述" }}</p>
+          </div>
         </div>
-      </div>
-      <ConsoleInlineAlert v-if="descriptionError" tone="danger">
-        {{ descriptionError }}
-        <template #action>
-          <button
-            class="table-action"
-            type="button"
-            :disabled="descriptionLoading"
-            :aria-busy="descriptionLoading"
-            @click="refreshDescription"
-          >
-            {{ descriptionLoading ? "重试中" : "重试" }}
-          </button>
-        </template>
-      </ConsoleInlineAlert>
-      <ConsoleEmptyState
-        v-else-if="!descriptionLoading && !description?.capabilities.length"
-        compact
-        title="服务端当前未提供策略能力。"
-      />
-      <ul v-else class="strategy-capability-list">
-        <li v-for="capability in description?.capabilities || []" :key="capability">{{ capability }}</li>
-      </ul>
-    </section>
-
-    <section class="surface-card strategy-preview-card">
-      <div class="section-header">
-        <div>
-          <h3>策略预览</h3>
-          <p>预览仅解释当前策略，不授予后续执行权限。</p>
-        </div>
-      </div>
-      <label class="strategy-field">
-        <span>能力</span>
-        <select v-model="selectedCapability" :disabled="descriptionLoading || !previewCapabilities.length">
-          <option value="">请选择服务端能力</option>
-          <option v-for="capability in previewCapabilities" :key="capability" :value="capability">
-            {{ capability }}
-          </option>
-        </select>
-      </label>
-      <label class="strategy-field">
-        <span>输入（JSON 对象）</span>
-        <textarea
-          v-model="previewInput"
-          rows="8"
-          spellcheck="false"
-          placeholder="输入本次预览所需的显式字段"
+        <ConsoleInlineAlert v-if="descriptionError" tone="danger">
+          {{ descriptionError }}
+          <template #action>
+            <button
+              class="table-action"
+              type="button"
+              :disabled="descriptionLoading"
+              :aria-busy="descriptionLoading"
+              @click="refreshDescription"
+            >
+              {{ descriptionLoading ? "重试中" : "重试" }}
+            </button>
+          </template>
+        </ConsoleInlineAlert>
+        <ConsoleEmptyState
+          v-else-if="!descriptionLoading && !description?.capabilities.length"
+          compact
+          title="服务端当前未提供策略能力。"
         />
-      </label>
-      <div class="strategy-preview-actions">
-        <button
-          class="primary"
-          type="button"
-          :disabled="previewState === 'loading' || !selectedCapability"
-          @click="runPreview"
-        >
-          {{ previewState === "loading" ? "预览中" : "执行预览" }}
-        </button>
-      </div>
+        <ul v-else class="strategy-capability-list">
+          <li v-for="capability in description?.capabilities || []" :key="capability">
+            <button
+              v-if="previewCapabilities.includes(capability)"
+              type="button"
+              :aria-pressed="selectedCapability === capability"
+              :disabled="descriptionLoading"
+              @click="selectedCapability = capability"
+            >{{ capability }}</button>
+            <span v-else>{{ capability }}</span>
+          </li>
+        </ul>
+      </section>
 
-      <ConsoleEmptyState v-if="previewState === 'empty'" compact title="尚未执行预览。" />
-      <ConsoleInlineAlert v-else-if="previewState === 'error'" tone="danger">{{ previewError }}</ConsoleInlineAlert>
-      <div v-else-if="previewState === 'accepted' || previewState === 'denied'" class="strategy-preview-result">
-        <strong>{{ previewState === "accepted" ? "已接受" : "已拒绝" }}</strong>
-        <dl>
-          <div v-for="fact in decisionFacts" :key="fact[0]">
-            <dt>{{ fact[0] }}</dt>
-            <dd>{{ fact[1] }}</dd>
+      <section class="surface-card strategy-preview-card">
+        <div class="section-header">
+          <div>
+            <h3>策略预览</h3>
+            <p>预览仅解释当前策略，不授予后续执行权限。</p>
           </div>
-          <div v-if="previewDecision?.evaluatedLayers?.length">
-            <dt>公开评估层</dt>
-            <dd>{{ previewDecision.evaluatedLayers.join(", ") }}</dd>
-          </div>
-        </dl>
-      </div>
+        </div>
+        <label class="strategy-field">
+          <span>能力</span>
+          <select v-model="selectedCapability" :disabled="descriptionLoading || !previewCapabilities.length">
+            <option value="">请选择服务端能力</option>
+            <option v-for="capability in previewCapabilities" :key="capability" :value="capability">
+              {{ capability }}
+            </option>
+          </select>
+        </label>
+        <label class="strategy-field">
+          <span>输入（JSON 对象）</span>
+          <textarea
+            v-model="previewInput"
+            rows="8"
+            spellcheck="false"
+            placeholder="输入本次预览所需的显式字段"
+          />
+        </label>
+        <div class="strategy-preview-actions">
+          <button
+            class="tool-button"
+            type="button"
+            :disabled="previewState === 'loading' || !selectedCapability"
+            @click="runPreview"
+          >
+            {{ previewState === "loading" ? "预览中" : "执行预览" }}
+          </button>
+        </div>
+
+        <ConsoleEmptyState v-if="previewState === 'empty'" compact title="尚未执行预览。" />
+        <ConsoleInlineAlert v-else-if="previewState === 'error'" tone="danger">{{ previewError }}</ConsoleInlineAlert>
+        <div v-else-if="previewState === 'accepted' || previewState === 'denied'" class="strategy-preview-result">
+          <strong>{{ previewState === "accepted" ? "已接受" : "已拒绝" }}</strong>
+          <dl>
+            <div v-for="fact in decisionFacts" :key="fact[0]">
+              <dt>{{ fact[0] }}</dt>
+              <dd>{{ fact[1] }}</dd>
+            </div>
+            <div v-if="previewDecision?.evaluatedLayers?.length">
+              <dt>公开评估层</dt>
+              <dd>{{ previewDecision.evaluatedLayers.join(", ") }}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
     </section>
-  </section>
+  </div>
 </template>
 
 <style scoped>
@@ -192,6 +217,20 @@ usePageRefreshHandler(
   min-width: 0;
 }
 
+.strategy-management-layout > .strategy-preview-card {
+  padding: 0 0 0 var(--space-6);
+  border-top: 0;
+  border-left: 1px solid var(--console-rule);
+}
+@container console-content (max-width: 760px) {
+  .strategy-management-layout { grid-template-columns: minmax(0, 1fr); }
+  .strategy-management-layout > .strategy-preview-card {
+    padding: var(--space-5) 0 0;
+    border-top: 1px solid var(--console-rule);
+    border-left: 0;
+  }
+}
+
 .strategy-capability-card > .section-header,
 .strategy-preview-card > .section-header {
   margin-bottom: 0;
@@ -206,12 +245,28 @@ usePageRefreshHandler(
 }
 
 .strategy-capability-list li {
-  padding: var(--space-3) 0;
   border-bottom: 1px solid var(--console-rule);
   color: var(--console-ink-secondary);
   font-family: var(--font-mono);
   font-size: var(--text-base);
   overflow-wrap: anywhere;
+}
+
+.strategy-capability-list li > * {
+  display: block;
+  width: 100%;
+  padding: var(--space-3) var(--space-2);
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.strategy-capability-list li > span { color: var(--console-quiet); }
+.strategy-capability-list button:hover { background: var(--console-frame); }
+.strategy-capability-list button[aria-pressed="true"] {
+  color: var(--text-primary);
+  background: var(--console-selected);
+  box-shadow: inset 2px 0 var(--brand);
 }
 
 .strategy-field {

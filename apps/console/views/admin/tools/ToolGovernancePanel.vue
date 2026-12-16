@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../../../components/ConsolePageHeader.vue";
 import { jsonPreview } from "@meshrix/ui-console/console-format-utils";
 import type {
   OperationPermissionGrant,
@@ -35,17 +36,14 @@ const policyPreviewGrantId = defineModel<string>("policyPreviewGrantId", { requi
 </script>
 
 <template>
-  <article class="surface-card">
-    <div class="section-header">
-      <div>
-        <h3>工具治理</h3>
-        <p>选择工具、智能体档案与授权后预演策略评估；评估只读，不改变任何授权。</p>
-      </div>
+  <article class="surface-card tool-report">
+    <ConsolePageHeader page="toolGovernance">
+      <template #description><p>选择工具、智能体档案与授权后预演策略评估；评估只读，不改变任何授权。</p></template>
       <div class="section-tags">
         <span>档案 {{ profiles.length }}</span>
         <span>授权 {{ grants.length }}</span>
       </div>
-    </div>
+    </ConsolePageHeader>
 
     <div class="form-grid compact-form-grid">
       <label>

@@ -134,10 +134,15 @@ const displayedLabel = computed(() => props.selectedTag
         <span>{{ tagManagementText("权限前置条件", "Scope Prerequisites") }}</span>
         <textarea v-model="editor.scopePrerequisitesText" rows="3" spellcheck="false" />
       </label>
-      <label class="tag-editor-wide">
-        <span>{{ tagManagementText("附加信息", "Metadata") }}</span>
-        <textarea v-model="editor.metadataText" rows="8" spellcheck="false" />
-      </label>
+      <details class="tag-editor-wide console-disclosure">
+        <summary>{{ tagManagementText("附加信息", "Metadata") }}</summary>
+        <textarea
+          v-model="editor.metadataText"
+          :aria-label="tagManagementText('附加信息', 'Metadata')"
+          rows="8"
+          spellcheck="false"
+        />
+      </details>
     </div>
 
     <dl v-if="selectedTag" class="tag-detail-meta">

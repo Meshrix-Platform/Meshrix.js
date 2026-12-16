@@ -34,6 +34,7 @@ export interface AdminRouteEntry {
   requiredScopes: readonly string[];
   requiredFeatureIds: readonly string[];
   section: string;
+  parentView?: string;
   description?: string;
 }
 

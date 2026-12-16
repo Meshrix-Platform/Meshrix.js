@@ -72,10 +72,6 @@
   align-items: start;
 }
 
-.surface-card {
-  padding: var(--space-4);
-}
-
 .section-header {
   display: flex;
   align-items: flex-start;

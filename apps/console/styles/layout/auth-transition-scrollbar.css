@@ -1,22 +1,4 @@
 /* ─── Auth gate ──────────────────────────────────────────────────────── */
-.auth-gate {
-  display: grid;
-  place-items: center;
-  min-height: 100%;
-  padding: var(--space-6);
-  background: var(--bg-base);
-}
-
-.auth-card {
-  width: 100%;
-  max-width: 420px;
-  padding: var(--space-8);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-2xl);
-  box-shadow: var(--shadow-lg);
-}
-
 .auth-form {
   gap: var(--space-3);
 }

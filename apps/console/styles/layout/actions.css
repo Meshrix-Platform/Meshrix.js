@@ -45,33 +45,6 @@
   justify-content: center;
 }
 
-.side-cta,
-.tool-button:not(.tool-button-ghost),
-.primary-action {
-  background: var(--brand);
-  color: var(--text-on-brand);
-}
-
-.tool-button-ghost,
-.table-action {
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  color: var(--text-primary);
-}
-
-.side-cta:hover,
-.tool-button:not(.tool-button-ghost):hover,
-.primary-action:hover {
-  background: var(--brand-strong);
-  transform: translateY(-0.5px);
-  box-shadow: 0 2px 8px var(--brand-shadow);
-}
-
-.tool-button-ghost:hover,
-.table-action:hover {
-  background: var(--bg-subtle);
-}
-
 .tool-button.active {
   border: 1px solid var(--brand);
   background: var(--info-surface);
@@ -134,4 +107,21 @@
 @keyframes spin {
   from { transform: rotate(0deg); }
   to   { transform: rotate(360deg); }
+}
+
+.primary-action.console-create-action {
+  min-height: 38px;
+  padding: 0 var(--space-4);
+  gap: var(--space-1-5);
+  background: var(--text-primary);
+  color: var(--bg-surface);
+  font-size: var(--text-base);
+  font-weight: var(--font-medium);
+  border-radius: var(--radius-md);
+  white-space: nowrap;
+}
+
+.primary-action.console-create-action:hover {
+  box-shadow: none;
+  background: var(--console-ink-secondary);
 }

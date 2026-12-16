@@ -1,336 +1,168 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
-import { useServerConsoleShellContext } from "#meshrix/console/server-console-shell-context";
+import { ArrowRight, CircleCheck, Coin, Monitor, Plus, Tickets, Warning } from "@element-plus/icons-vue";
+import { usePageRefreshHandler } from "@meshrix/ui-console/page-refresh";
 import StatusPill from "@meshrix/ui-console/status-pill";
+import { useServerConsoleShellContext } from "#meshrix/console/server-console-shell-context";
 import DashboardPluginCard from "../components/dashboard/DashboardPluginCard.vue";
-import {
-  useApprovalFlowViewController,
-  type ApprovalFlowCard,
-} from "../composables/console-approval-flow-view-controller";
-import {
-  currentConsoleLocale,
-  localizeConsoleText,
-  resolveEffectiveConsoleLocale,
-} from "../i18n/console";
+import DashboardServices from "../components/dashboard/DashboardServices.vue";
+import SegmentedToggle from "../components/SegmentedToggle.vue";
+import { useApprovalFlowViewController, type ApprovalFlowCard } from "../composables/console-approval-flow-view-controller";
+import { consoleMessages, currentConsoleLocale, resolveEffectiveConsoleLocale } from "../i18n/console";
 import type { DashboardAlert } from "../types/app";
 
-const {
-  dashboardAlertInboxId,
-  dashboardAlerts,
-  dismissDashboardAlert,
-  openDashboardAlert,
-} = useServerConsoleShellContext().dashboard;
-const {
-  isBusy,
-  consoleState,
-} = useServerConsoleShellContext().runtime;
+const { access, dashboard, refresh, runtime } = useServerConsoleShellContext();
+const { dashboardAlertInboxId, dashboardAlerts, dismissDashboardAlert, openDashboardAlert } = dashboard;
+const { isBusy, consoleState, error } = runtime;
+const { canAccessAdminView, canAccessView } = access;
+const msg = computed(() => consoleMessages[resolveEffectiveConsoleLocale(currentConsoleLocale.value)]);
+const copy = computed(() => msg.value.dashboard);
+const canReview = computed(() => canAccessView("approval"));
+const { approvalFlowCards, approvalFlowLoading, refreshApprovalFlow } = useApprovalFlowViewController(canReview);
 
-const approvalFlow = useApprovalFlowViewController();
-const { approvalFlowCards } = approvalFlow;
-const dashboardLocale = computed(() =>
-  resolveEffectiveConsoleLocale(currentConsoleLocale.value),
-);
+usePageRefreshHandler(detail => detail.viewId === "dashboard", () => Promise.all([
+  refresh.refreshState({ silent: true }),
+  canReview.value && refreshApprovalFlow({ reset: true }),
+]));
 
-const localizeStatusPillLabel = (value: any) : any =>
-  localizeConsoleText(String(value ?? ""), currentConsoleLocale.value);
-
-const clientTotalCount = computed(
-  () => consoleState.value?.clients?.summary?.totalCount || 0,
-);
-const clientOfflineCount = computed(
-  () => consoleState.value?.clients?.summary?.offlineCount || 0,
-);
-const clientOnlineCount = computed(() =>
-  Math.max(0, clientTotalCount.value - clientOfflineCount.value),
-);
-const approvalFlowCount = computed(() => approvalFlowCards.value.length);
-const dashboardAlertCount = computed(() => dashboardAlerts.value.length);
-const dashboardPlugins = computed(() => {
-  const plugins = consoleState.value?.features?.plugins;
-  const effectiveIds = new Set(
-    (plugins?.effectivePlugins || []).map((plugin: any) => plugin.id),
-  );
-  return (plugins?.loadedPlugins || []).map((plugin: any) => ({
-    ...plugin,
-    effective: effectiveIds.has(plugin.id),
+const clients = computed(() => consoleState.value?.clients?.summary);
+const jobs = computed(() => consoleState.value?.jobs?.summary);
+const storage = computed(() => consoleState.value?.storage);
+const plugins = computed(() => {
+  const info = consoleState.value?.features?.plugins;
+  const effective = new Set((info?.effectivePlugins ?? []).map((plugin: { id: string }) => plugin.id));
+  return (info?.loadedPlugins ?? []).map((plugin: { id: string }) => ({
+    ...plugin, effective: effective.has(plugin.id),
   }));
 });
 
-type DashboardTodoItem =
-  | {
-      key: string;
-      kind: "alert";
-      tone: DashboardAlert["tone"];
-      label: string;
-      title: string;
-      summary: string;
-      meta: string[];
-      alert: DashboardAlert;
-    }
-  | {
-      key: string;
-      kind: "approval";
-      tone: string;
-      label: string;
-      title: string;
-      summary: string;
-      meta: string[];
-      card: ApprovalFlowCard;
-    };
+const approvals = computed<ApprovalFlowCard[]>(() => canReview.value ? approvalFlowCards.value : []);
+const alerts = computed<DashboardAlert[]>(() => dashboardAlerts.value);
+const filter = ref("all");
+const showAll = ref(false);
+const filters = computed(() => [
+  { value: "all", label: copy.value.all },
+  { value: "alert", label: copy.value.alerts + " " + alerts.value.length },
+  { value: "approval", label: copy.value.approvals + " " + approvals.value.length },
+]);
+const mixed = computed(() => alerts.value.length > 0 && approvals.value.length > 0);
+watch(mixed, available => { if (!available) filter.value = "all"; });
+watch(filter, () => { showAll.value = false; });
 
-function alertSourceLabel() {
-  return "运维待办";
-}
-
-function alertTodoMeta(alertItem: DashboardAlert) {
-  return [
-    alertItem.status,
-    alertSourceLabel(),
-    alertItem.live === false ? "待确认" : "",
-  ].filter(Boolean);
-}
-
-const dashboardTodoItems = computed<DashboardTodoItem[]>(() => [
-  ...dashboardAlerts.value.map((alertItem: any) => ({
-    key: `alert:${dashboardAlertInboxId(alertItem)}`,
+const items = computed(() => [
+  ...alerts.value.map(alert => ({
+    key: "alert:" + dashboardAlertInboxId(alert),
     kind: "alert" as const,
-    tone: alertItem.tone,
-    label: alertItem.category,
-    title: alertItem.title,
-    summary: alertItem.detail,
-    meta: alertTodoMeta(alertItem),
-    alert: alertItem,
+    title: alert.title,
+    label: alert.category,
+    summary: alert.detail,
+    meta: [alert.status || (alert.live === false ? copy.value.pendingAck : "")].filter(Boolean),
+    tone: alert.tone,
+    alert,
   })),
-  ...approvalFlowCards.value.map((card: any) => ({
-    key: `approval:${card.key}`,
+  ...approvals.value.map(card => ({
+    key: "approval:" + card.key,
     kind: "approval" as const,
-    tone: card.tone,
-    label: card.label,
     title: card.title,
+    label: copy.value.approval,
     summary: card.summary,
-    meta: card.meta,
-    card,
+    meta: [card.label, ...card.meta],
+    tone: card.tone,
   })),
 ]);
+const filtered = computed(() => items.value.filter(item => filter.value === "all" || item.kind === filter.value));
+const previewSize = 4;
+const visible = computed(() => showAll.value ? filtered.value : filtered.value.slice(0, previewSize));
 
-const dashboardTodoSummary = computed(() => {
-  if (dashboardLocale.value === "en") {
-    if (!dashboardTodoItems.value.length) {
-      return "No pending items for this role.";
-    }
-    return [
-      dashboardAlertCount.value ? `${dashboardAlertCount.value} alerts` : "",
-      approvalFlowCount.value ? `${approvalFlowCount.value} approvals` : "",
-    ]
-      .filter(Boolean)
-      .join(", ");
-  }
-  if (!dashboardTodoItems.value.length) {
-    return "当前角色没有待办事项。";
-  }
-  return [
-    dashboardAlertCount.value ? `${dashboardAlertCount.value} 个告警` : "",
-    approvalFlowCount.value ? `${approvalFlowCount.value} 个审批` : "",
-  ]
-    .filter(Boolean)
-    .join("，");
-});
-
-const dashboardTodoStatusLabel = computed(() => {
-  if (dashboardLocale.value === "en") {
-    return dashboardTodoItems.value.length
-      ? `${dashboardTodoItems.value.length} items`
-      : "Cleared";
-  }
-  return dashboardTodoItems.value.length
-    ? `${dashboardTodoItems.value.length} 项`
-    : "已清空";
-});
-const approvalCenterActionLabel = computed(() =>
-  dashboardLocale.value === "en"
-    ? "Open Approval Decision Center"
-    : "进入审批决策中心",
-);
-
-function alertBusyKey(alertItem: DashboardAlert) {
-  if (alertItem.actionKind === "recover-supervisor") {
-    return "background-supervisor:recover";
-  }
-  return `monitor-alert:ack:${alertItem.alertId}`;
+function isDismissBusy(alert: DashboardAlert) {
+  return isBusy("monitor-alert:ack:" + alert.alertId);
 }
-
-function isAlertBusy(alertItem: DashboardAlert) {
-  return isBusy(alertBusyKey(alertItem));
+function isAlertBusy(alert: DashboardAlert) {
+  return alert.actionKind === "recover-supervisor" ? isBusy("background-supervisor:recover") : isDismissBusy(alert);
 }
-
-function isDismissBusy(alertItem: DashboardAlert) {
-  return isBusy(`monitor-alert:ack:${alertItem.alertId}`);
-}
-
-function dashboardAlertActionLabel(alertItem: DashboardAlert) {
-  if (isAlertBusy(alertItem) && alertItem.actionKind === "recover-supervisor") {
-    return "拉起中";
-  }
-  return (
-    alertItem.actionLabel ||
-    (alertItem.tone === "success" ? "确认恢复" : "查看巡检")
-  );
+function alertAction(alert: DashboardAlert) {
+  if (isAlertBusy(alert) && alert.actionKind === "recover-supervisor") return copy.value.recovering;
+  return alert.actionLabel || (alert.tone === "success" ? copy.value.recovered : copy.value.inspect);
 }
 </script>
 
 <template>
-  <section class="dashboard-view">
-    <div class="metric-grid">
-      <article class="metric-card">
-        <div class="metric-card-header">
-          <span>存储对象</span>
-        </div>
-        <h3>
-          {{ (consoleState?.storage?.objectCount || 0).toLocaleString() }}
-        </h3>
-        <p>
-          {{
-            (consoleState?.storage?.objectFileCount || 0).toLocaleString()
-          }}
-          个对象文件
-        </p>
-      </article>
-      <article class="metric-card">
-        <div class="metric-card-header">
-          <span>客户端</span>
-          <StatusPill
-            :tone="clientOnlineCount > 0 ? 'success' : 'neutral'"
-            :label="
-              localizeStatusPillLabel(clientTotalCount > 0 ? `${clientOnlineCount} 在线` : '无客户端')
-            "
-            :show-dot="false"
-          />
-        </div>
-        <h3>{{ clientTotalCount }}</h3>
-        <p>离线 {{ clientOfflineCount }}</p>
-      </article>
-      <article class="metric-card">
-        <div class="metric-card-header">
-          <span>任务队列</span>
-          <StatusPill
-            :tone="
-              (consoleState?.jobs?.summary?.runningCount || 0) > 0
-                ? 'running'
-                : 'neutral'
-            "
-            :label="
-              localizeStatusPillLabel(
-                (consoleState?.jobs?.summary?.runningCount || 0) > 0
-                  ? `${consoleState?.jobs?.summary?.runningCount || 0} 运行中`
-                  : '空闲'
-              )
-            "
-            :show-dot="false"
-          />
-        </div>
-        <h3>
-          {{
-            (consoleState?.jobs?.summary?.queuedCount || 0) +
-            (consoleState?.jobs?.summary?.runningCount || 0)
-          }}
-        </h3>
-        <p>
-          {{
-            (consoleState?.jobs?.summary?.completedCount || 0).toLocaleString()
-          }}
-          已完成
-        </p>
-      </article>
-    </div>
+  <section class="dashboard-view workbench">
+    <header class="workbench-heading">
+      <h2>{{ copy.overview }}</h2>
+      <RouterLink v-if="canAccessAdminView('upstreamServicePublish')" class="primary-action console-create-action" to="/admin/publish-upstream-service">
+        <Plus aria-hidden="true" /> {{ msg.nav.upstreamServicePublish }}
+      </RouterLink>
+    </header>
 
-    <div class="dashboard-workspace">
-    <article class="surface-card dashboard-todo-card">
-      <div class="section-header">
-        <div>
-          <h3>待办事项</h3>
-          <p>{{ dashboardTodoSummary }}</p>
-        </div>
-        <StatusPill
-          :tone="dashboardTodoItems.length ? 'warning' : 'success'"
-          :label="localizeStatusPillLabel(dashboardTodoStatusLabel)"
-        />
-      </div>
-      <div v-if="dashboardTodoItems.length" class="dashboard-todo-list">
-        <article
-          v-for="todo in dashboardTodoItems"
-          :key="todo.key"
-          class="dashboard-todo-item"
-          :data-tone="todo.tone"
-          :data-kind="todo.kind"
-          :data-live="
-            todo.kind === 'alert' && todo.alert.live === false
-              ? 'false'
-              : 'true'
-          "
-        >
-          <header class="dashboard-todo-item-header">
-            <div>
-              <span class="dashboard-todo-kind">{{ todo.label }}</span>
+    <section v-if="items.length" class="workbench-section">
+      <header class="workbench-heading">
+        <h3>{{ copy.inbox }} <StatusPill tone="warning" :label="String(items.length)" :show-dot="false" /></h3>
+        <SegmentedToggle v-if="mixed" v-model="filter" size="small" :options="filters" :aria-label="copy.inbox" />
+      </header>
+      <div class="workbench-panel dashboard-todo-list">
+        <article v-for="todo in visible" :key="todo.key" class="workbench-row dashboard-todo-item" :data-kind="todo.kind">
+          <details>
+            <summary>
+              <StatusPill :tone="todo.tone" :label="todo.label" />
               <strong>{{ todo.title }}</strong>
-            </div>
-            <div class="dashboard-todo-meta">
-              <span v-for="item in todo.meta" :key="`${todo.key}:${item}`">{{
-                item
-              }}</span>
-            </div>
-          </header>
-          <p>{{ todo.summary }}</p>
-          <div v-if="todo.kind === 'alert'" class="dashboard-todo-actions">
-            <button
-              class="configuration-alert-action"
-              type="button"
-              :disabled="isAlertBusy(todo.alert)"
-              @click="openDashboardAlert(todo.alert)"
-            >
-              {{ dashboardAlertActionLabel(todo.alert) }}
+              <ArrowRight class="workbench-arrow" aria-hidden="true" />
+            </summary>
+            <p>{{ todo.summary }}</p>
+            <small>{{ todo.meta.join(" · ") }}</small>
+          </details>
+          <div v-if="todo.kind === 'alert'" class="horizontal-action-group dashboard-todo-actions">
+            <button v-if="todo.alert.live !== false" class="table-action" type="button" :disabled="isAlertBusy(todo.alert)" @click="openDashboardAlert(todo.alert)">
+              {{ alertAction(todo.alert) }}
             </button>
-            <button
-              class="configuration-alert-action dashboard-todo-dismiss"
-              type="button"
-              :disabled="isDismissBusy(todo.alert)"
-              @click="dismissDashboardAlert(todo.alert)"
-            >
-              {{ isDismissBusy(todo.alert) ? "确认中" : "确认关闭" }}
+            <button class="table-action dashboard-todo-dismiss" type="button" :disabled="isDismissBusy(todo.alert)" @click="dismissDashboardAlert(todo.alert)">
+              {{ isDismissBusy(todo.alert) ? copy.acknowledging : todo.alert.live === false ? copy.recovered : copy.dismiss }}
             </button>
           </div>
-          <div v-else class="dashboard-todo-actions">
-            <RouterLink
-              class="configuration-alert-action"
-              to="/approval"
-              data-action="open-approval-center"
-            >
-              {{ approvalCenterActionLabel }}
-            </RouterLink>
-          </div>
+          <RouterLink v-else class="table-action" to="/approval" data-action="open-approval-center" :title="copy.reviewTitle" :aria-label="copy.reviewTitle">
+            {{ copy.review }}
+          </RouterLink>
         </article>
+        <button v-if="filtered.length > previewSize" class="workbench-more" type="button" :aria-expanded="showAll" @click="showAll = !showAll">
+          {{ showAll ? copy.less : copy.more + " (" + filtered.length + ")" }}
+        </button>
       </div>
-      <div v-else class="configuration-alert-empty dashboard-todo-empty">
-        <strong>没有待办事项</strong>
-        <span>当前角色没有需要处理的告警或审批事项。</span>
-      </div>
-    </article>
-
-      <DashboardPluginCard :plugins="dashboardPlugins" />
+    </section>
+    <div v-else class="workbench-panel workbench-row workbench-inbox" role="status">
+      <Warning v-if="error" class="workbench-warning" />
+      <CircleCheck v-else-if="!approvalFlowLoading" class="workbench-ok" />
+      <span>{{ error ? copy.pendingUnavailable : approvalFlowLoading ? copy.loading : canReview ? copy.clear : copy.clearAlerts }}</span>
+      <RouterLink v-if="canReview" to="/approval" class="workbench-link">{{ msg.nav.approvalFlow }} <ArrowRight /></RouterLink>
     </div>
+
+    <DashboardServices v-if="canAccessAdminView('upstreamServices')" />
+
+    <section class="workbench-section">
+      <header class="workbench-heading">
+        <h3>{{ copy.runtime }}</h3>
+        <RouterLink v-if="canAccessAdminView('opsMonitor')" class="workbench-link" to="/admin/ops-monitor">{{ msg.nav.opsMonitor }} <ArrowRight /></RouterLink>
+      </header>
+      <div class="workbench-panel">
+        <div v-if="clients || jobs || storage" class="workbench-metrics">
+          <div v-if="clients">
+            <span><Monitor /> {{ copy.clients }}</span>
+            <strong>{{ clients.totalCount?.toLocaleString() ?? "—" }}</strong>
+            <small>{{ clients.offlineCount ?? "—" }} {{ copy.offline }}<template v-if="clients.unknownCount"> · {{ clients.unknownCount }} {{ copy.unknown }}</template></small>
+          </div>
+          <component :is="canAccessAdminView('jobs') ? RouterLink : 'div'" v-if="jobs" :to="canAccessAdminView('jobs') ? '/admin/jobs' : undefined">
+            <span><Tickets /> {{ copy.queue }} <ArrowRight v-if="canAccessAdminView('jobs')" class="workbench-arrow" /></span>
+            <strong>{{ ((jobs.queuedCount ?? 0) + (jobs.runningCount ?? 0)).toLocaleString() }}</strong>
+            <small>{{ jobs.runningCount ?? "—" }} {{ copy.running }} · {{ jobs.completedCount ?? "—" }} {{ copy.completed }}</small>
+          </component>
+          <component :is="canAccessAdminView('storage') ? RouterLink : 'div'" v-if="storage" :to="canAccessAdminView('storage') ? '/admin/storage' : undefined">
+            <span><Coin /> {{ copy.objects }} <ArrowRight v-if="canAccessAdminView('storage')" class="workbench-arrow" /></span>
+            <strong>{{ storage.objectCount?.toLocaleString() ?? "—" }}</strong>
+            <small>{{ storage.objectFileCount?.toLocaleString() ?? "—" }} {{ copy.files }}</small>
+          </component>
+        </div>
+        <DashboardPluginCard :plugins="plugins" />
+      </div>
+    </section>
   </section>
 </template>
-
-<style scoped>
-/* Dismissing an alert is a neutral acknowledgement, not a destructive action. */
-.dashboard-todo-dismiss {
-  color: var(--text-secondary);
-}
-
-.dashboard-todo-dismiss:hover,
-.dashboard-todo-dismiss:focus-visible {
-  border-color: var(--border-strong);
-  background: var(--bg-subtle);
-  color: var(--text-primary);
-}
-</style>

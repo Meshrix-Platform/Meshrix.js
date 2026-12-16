@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../../ConsolePageHeader.vue";
 import { useOpsMonitorViewContext } from "../../../composables/opsMonitorViewContext";
 
 const {
@@ -10,16 +11,11 @@ const {
 </script>
 
 <template>
-  <article class="surface-card">
-    <div class="section-header">
-      <div>
-        <h3>运维监控</h3>
-      </div>
+  <ConsolePageHeader page="opsMonitor">
       <div class="section-tags">
         <span>{{ backgroundSupervisorLabel }}</span>
         <span>进程 {{ backgroundRunningCount }} / {{ backgroundProcesses.length }}</span>
         <span>报警 {{ monitorAlertSummary.activeCount }}</span>
       </div>
-    </div>
-  </article>
+  </ConsolePageHeader>
 </template>

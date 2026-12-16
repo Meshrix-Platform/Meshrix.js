@@ -124,7 +124,10 @@ function scrollSelectedToolIntoView(toolId: string) {
   window.requestAnimationFrame(() => {
     const row = Array.from(document.querySelectorAll<HTMLElement>(".tool-list-table [data-tool-id]"))
       .find((element: any) => element.dataset.toolId === toolId);
-    row?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (!(row instanceof HTMLDetailsElement)) return;
+    row.open = true;
+    row.querySelector("summary")?.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   });
 }
 

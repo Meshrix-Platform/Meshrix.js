@@ -37,12 +37,8 @@
   display: none;
 }
 
-.side-nav.is-collapsed .side-nav-section-title {
-  display: none;
-}
-
 .side-nav.is-collapsed .side-nav-section {
-  display: none;
+  justify-items: center;
 }
 
 .side-nav.is-collapsed .side-link {

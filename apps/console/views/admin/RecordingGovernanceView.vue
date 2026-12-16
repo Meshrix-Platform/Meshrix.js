@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../../components/ConsolePageHeader.vue";
 import { computed } from "vue";
 import ConsoleInlineAlert from "../../components/ConsoleInlineAlert.vue";
 import { useRecordingGovernanceController } from "../../composables/console-recording-governance-controller";
@@ -50,22 +51,13 @@ const sinkHealthLabel = computed(() => {
 
 <template>
   <section class="recording-governance-layout">
-    <section class="surface-card">
-      <div class="section-header">
-        <div>
-          <h3>{{ recordingGovernanceText("录制治理", "Recording Governance") }}</h3>
-          <p>
-            {{ recordingGovernanceText(
-              "管理企业本地录制策略：类别选择、字段白名单、保留与容量预算、访问角色与汇集健康。",
-              "Administer the enterprise-local recording policy: category selection, field allowlists, retention and capacity budgets, access roles, and sink health.") }}
-          </p>
-        </div>
+    <ConsolePageHeader page="recordingGovernance">
+      <template #status>
         <div class="section-tags">
           <span>{{ recordingGovernanceText("策略修订", "Revision") }} {{ expectedRevision }}</span>
           <span>{{ recordingGovernanceText("汇集", "Sink") }} {{ sinkHealthLabel }}</span>
         </div>
-      </div>
-      <div class="source-actions">
+      </template>
         <button class="table-action" type="button" :disabled="loading" @click="refresh">
           {{ recordingGovernanceText("刷新策略", "Refresh Policy") }}
         </button>
@@ -86,8 +78,7 @@ const sinkHealthLabel = computed(() => {
             ? recordingGovernanceText("发布中…", "Publishing…")
             : recordingGovernanceText("发布修订", "Publish Revision") }}
         </button>
-      </div>
-    </section>
+    </ConsolePageHeader>
 
     <ConsoleInlineAlert v-if="error" tone="danger">{{ error.message }}</ConsoleInlineAlert>
     <ConsoleInlineAlert v-if="revisionConflict" tone="danger">
@@ -389,11 +380,18 @@ const sinkHealthLabel = computed(() => {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  white-space: nowrap;
 }
-
+.recording-toggle input[type="checkbox"] { width: auto; accent-color: var(--brand); }
+.recording-category .section-header > div { flex: 1 1 20rem; }
+@container console-content (max-width: 640px) {
+  .recording-category .section-header > div { flex: auto; }
+}
 .recording-table {
   width: 100%;
   border-collapse: collapse;
+  overflow-wrap: anywhere;
+  table-layout: fixed;
 }
 
 .recording-table th,

@@ -86,6 +86,33 @@ describe("Strategy Management Console", () : any => {
     }
   });
 
+  it("selects a previewable capability without submitting or reusing a stale decision", async () => {
+    let resolvePreview!: (decision: unknown) => void;
+    rpc.callRpc.mockReturnValueOnce(new Promise(resolve => { resolvePreview = resolve; }));
+    const wrapper = mount(StrategyManagementView);
+    try {
+      await flushPromises();
+      const options = wrapper.findAll(".strategy-capability-list button");
+      expect(options.map(option => option.text())).toEqual([
+        "strategy.workflow_policy.evaluate", "strategy.route_policy.evaluate",
+      ]);
+      await options[0].trigger("click");
+      expect(wrapper.get("select").element.value).toBe("strategy.workflow_policy.evaluate");
+      expect(rpc.callRpc).not.toHaveBeenCalled();
+      await wrapper.get("textarea").setValue('{"workflowId":"fixture"}');
+      await wrapper.get(".strategy-preview-actions button").trigger("click");
+      expect(wrapper.attributes("data-preview-state")).toBe("loading");
+      await options[1].trigger("click");
+      resolvePreview({ effect: "deny", reasonCode: "outdated_decision" });
+      await flushPromises();
+      expect(wrapper.attributes("data-preview-state")).toBe("empty");
+      expect(wrapper.text()).not.toContain("outdated_decision");
+      expect(rpc.callRpc).toHaveBeenCalledTimes(1);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it("bounds invalid input and request failures as error state", async () : Promise<any> => {
     const wrapper: any = mount(StrategyManagementView);
     try {

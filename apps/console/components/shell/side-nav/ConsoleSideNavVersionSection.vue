@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useConsoleSideNavContext } from "../../../composables/consoleSideNavContext";
+import ConsoleSideNavGroup from "./ConsoleSideNavGroup.vue";
 import ConsoleSideNavLink from "./ConsoleSideNavLink.vue";
 
 defineOptions({ name: "ConsoleSideNavVersionSection" });
@@ -20,8 +21,11 @@ const showVersionSection = computed(() =>
 </script>
 
 <template>
-  <section v-if="showVersionSection" class="side-nav-section" :aria-label="msg.nav.version">
-    <p class="side-nav-section-title">{{ msg.nav.version }}</p>
+  <ConsoleSideNavGroup
+    v-if="showVersionSection"
+    group="version"
+    :label="msg.nav.version"
+  >
     <ConsoleSideNavLink
       v-if="canAccessAdminView('versionRelease')"
       :active="activeRouteView === 'admin' && activeRouteAdminView === 'versionRelease'"
@@ -46,5 +50,5 @@ const showVersionSection = computed(() =>
       subtle
       @activate="openAdmin('versionAssembly')"
     />
-  </section>
+  </ConsoleSideNavGroup>
 </template>

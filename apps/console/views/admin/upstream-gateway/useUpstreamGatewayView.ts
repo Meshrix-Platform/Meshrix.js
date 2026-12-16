@@ -1,4 +1,5 @@
 import { computed, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import { usePageRefreshHandler } from "@meshrix/ui-console/page-refresh";
 import { useConsoleUrlState } from "../../../composables/use-console-url-state";
 import {
@@ -15,6 +16,7 @@ export function useUpstreamGatewayView() : any {
   const error: any = ref("");
   const status: any = ref("");
   const services: any = ref<UpstreamGatewayService[]>([]);
+  const route = useRoute();
   const selectedServiceId: any = useConsoleUrlState("gateway.service", "");
   const audit: any = ref<UpstreamGatewayAuditItem[]>([]);
   const metrics: any = ref<UpstreamGatewayMetrics>({});
@@ -23,11 +25,6 @@ export function useUpstreamGatewayView() : any {
     services.value.find((service?: any) : any => service.serviceId === selectedServiceId.value) || services.value[0] || null,
   );
 
-  const selectedOperation: any = computed(() : any => selectedService.value?.operations?.[0] || null);
-
-  function gatewayStateClass(disabled?: boolean) : any {
-    return disabled ? "disabled" : "active";
-  }
 
   function gatewayAuditStatus(item: UpstreamGatewayAuditItem) : any {
     return item.status || item.result || item.reasonCode || "recorded";
@@ -68,6 +65,10 @@ export function useUpstreamGatewayView() : any {
   }
 
   onMounted(() : any => {
+    // Publication links use serviceId. Keep subsequent list selections URL-addressable.
+    if (!selectedServiceId.value && typeof route.query.serviceId === "string") {
+      selectedServiceId.value = route.query.serviceId;
+    }
     void refreshGateway();
   });
 
@@ -81,11 +82,9 @@ export function useUpstreamGatewayView() : any {
     error,
     gatewayAuditStatus,
     gatewayAuditTime,
-    gatewayStateClass,
     loading,
     metrics,
     refreshGateway,
-    selectedOperation,
     selectedService,
     selectedServiceId,
     services,

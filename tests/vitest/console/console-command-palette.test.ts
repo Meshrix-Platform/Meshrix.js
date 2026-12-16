@@ -15,9 +15,9 @@ import {
 
 const nav: Record<string, any> = {
   nav: {
-    service: "服务",
-    tools: "工具",
-    permission: "权限",
+    service: "服务与工具",
+    organization: "组织管理",
+    permission: "接入与授权",
     model: "模型",
     system: "系统",
     operations: "运维",
@@ -86,9 +86,9 @@ describe("console command palette controller", () : any => {
   });
 
   it("resolves admin section and view labels with the storage fallback", () : any => {
-    expect(resolveAdminSectionLabel("service", nav)).toBe("服务");
-    expect(resolveAdminSectionLabel("tools", nav)).toBe("工具");
-    expect(resolveAdminSectionLabel("permission", nav)).toBe("权限");
+    expect(resolveAdminSectionLabel("service", nav)).toBe("服务与工具");
+    expect(resolveAdminSectionLabel("organization", nav)).toBe("组织管理");
+    expect(resolveAdminSectionLabel("permission", nav)).toBe("接入与授权");
     expect(resolveAdminSectionLabel("model", nav)).toBe("模型");
     expect(resolveAdminSectionLabel("operations", nav)).toBe("运维");
     expect(resolveAdminSectionLabel("primary", nav)).toBe("");

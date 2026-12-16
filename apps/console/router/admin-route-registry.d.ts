@@ -5,6 +5,7 @@ export interface AdminRouteEntry {
   requiredScopes: string[];
   requiredFeatureIds: string[];
   section: string;
+  parentView?: string;
   description?: string;
 }
 

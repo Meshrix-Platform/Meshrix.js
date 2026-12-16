@@ -1,13 +1,14 @@
 <script setup lang="ts">
+import { useCurrentAdminDestination } from "../../../composables/console-admin-destination";
 import { computed, watch } from "vue";
 import { useConsoleSideNavContext } from "../../../composables/consoleSideNavContext";
 import { setApiKeyDistributionAvailability, useApiKeyDistributionAvailability } from "../../../composables/console-api-key-distribution-availability";
+import ConsoleSideNavGroup from "./ConsoleSideNavGroup.vue";
 import ConsoleSideNavLink from "./ConsoleSideNavLink.vue";
 
 defineOptions({ name: "ConsoleSideNavPermissionSection" });
 
 const {
-  activeRouteAdminView,
   activeRouteView,
   canAccessAdminView,
   hasFeature,
@@ -22,11 +23,11 @@ const canRequestApiKeyDistribution = computed(() =>
   canAccessAdminView("apiKeyDistribution")
 );
 
+const destination = useCurrentAdminDestination();
 const showPermissionSection = computed(() =>
-  canAccessAdminView("tagManagement") ||
-  canAccessAdminView("organizationGovernance") ||
-  canAccessAdminView("recordingGovernance") ||
-  (apiKeyDistributionEligible.value && canAccessAdminView("apiKeyDistribution"))
+  canAccessAdminView("operationPermission") ||
+  canAccessAdminView("toolGovernance") ||
+  (apiKeyDistributionEligible.value && canRequestApiKeyDistribution.value)
 );
 
 watch(canRequestApiKeyDistribution, (allowed) => {
@@ -36,39 +37,42 @@ watch(canRequestApiKeyDistribution, (allowed) => {
 </script>
 
 <template>
-  <section v-if="showPermissionSection" class="side-nav-section" :aria-label="msg.nav.permission">
-    <p class="side-nav-section-title">{{ msg.nav.permission }}</p>
-    <ConsoleSideNavLink
-      v-if="hasFeature('tag-management') && canAccessAdminView('tagManagement')"
-      :active="activeRouteView === 'admin' && activeRouteAdminView === 'tagManagement'"
-      :label="msg.nav.tagManagement"
-      href="#/admin/tag-management"
-      subtle
-      @activate="openAdmin('tagManagement')"
-    />
-    <ConsoleSideNavLink
-      v-if="hasFeature('security-permissions') && canAccessAdminView('organizationGovernance')"
-      :active="activeRouteView === 'admin' && activeRouteAdminView === 'organizationGovernance'"
-      :label="msg.nav.organizationGovernance"
-      href="#/admin/organization-governance"
-      subtle
-      @activate="openAdmin('organizationGovernance')"
-    />
+  <ConsoleSideNavGroup
+    v-if="showPermissionSection"
+    group="permission"
+    :label="msg.nav.permission"
+  >
     <ConsoleSideNavLink
       v-if="apiKeyDistributionEligible && canRequestApiKeyDistribution"
-      :active="activeRouteView === 'admin' && activeRouteAdminView === 'apiKeyDistribution'"
+      :active="activeRouteView === 'admin' && destination.id === 'apiKeyDistribution'"
       :label="msg.nav.apiKeyDistribution"
       href="#/admin/api-key-distribution"
       subtle
       @activate="openAdmin('apiKeyDistribution')"
     />
     <ConsoleSideNavLink
-      v-if="hasFeature('recording-governance') && canAccessAdminView('recordingGovernance')"
-      :active="activeRouteView === 'admin' && activeRouteAdminView === 'recordingGovernance'"
-      :label="msg.nav.recordingGovernance"
-      href="#/admin/recording-governance"
+      v-if="canAccessAdminView('operationPermission')"
+      :active="activeRouteView === 'admin' && destination.id === 'operationPermission'"
+      :label="msg.nav.operationPermission"
+      href="#/admin/operation-permission"
       subtle
-      @activate="openAdmin('recordingGovernance')"
+      @activate="openAdmin('operationPermission')"
     />
-  </section>
+    <ConsoleSideNavLink
+      v-if="canAccessAdminView('toolGovernance')"
+      :active="activeRouteView === 'admin' && destination.id === 'toolGovernance'"
+      :label="msg.nav.toolGovernance"
+      href="#/admin/tool-governance"
+      subtle
+      @activate="openAdmin('toolGovernance')"
+    />
+    <ConsoleSideNavLink
+      v-else-if="canAccessAdminView('operationPermission')"
+      :active="activeRouteView === 'admin' && destination.id === 'toolGovernance'"
+      :label="msg.nav.toolGovernance"
+      href="#/admin/operation-permission?op.section=verify"
+      subtle
+      @activate="openAdmin('operationPermission', { 'op.section': 'verify' })"
+    />
+  </ConsoleSideNavGroup>
 </template>

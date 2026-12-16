@@ -9,7 +9,7 @@ import {
 } from "../../../lib/production-health";
 import type { ProductionHealthResponse } from "../../../lib/version-release";
 
-import { currentConsoleLocale, localizeConsoleText } from "../../../i18n/console";
+import { consoleMessages, currentConsoleLocale, localizeConsoleText } from "../../../i18n/console";
 
 const localizeStatusPillLabel = (value: any) : any =>
   localizeConsoleText(String(value ?? ""), currentConsoleLocale.value);
@@ -102,7 +102,10 @@ const readinessMetaItems = computed(() => [
       </div>
     </div>
 
-    <ConsoleDescriptionList :items="readinessMetaItems" />
+    <details class="console-disclosure">
+      <summary>{{ consoleMessages[currentConsoleLocale].pageLayout.reportDetails }}</summary>
+      <ConsoleDescriptionList :items="readinessMetaItems" />
+    </details>
   </article>
 </template>
 

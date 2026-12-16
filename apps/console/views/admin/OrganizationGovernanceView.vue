@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../../components/ConsolePageHeader.vue";
 import { computed, onMounted } from "vue";
 import { usePageRefreshHandler } from "@meshrix/ui-console/page-refresh";
 import ConsoleInlineAlert from "../../components/ConsoleInlineAlert.vue";
@@ -59,12 +60,11 @@ usePageRefreshHandler(
     :data-server-state="configured ? 'published' : 'unconfigured'"
     :data-draft-state="hasDraft ? 'draft' : 'none'"
   >
-    <header class="section-header organization-governance-page-header">
-      <div>
-        <h2>{{ t("组织架构", "Organization Structure") }}</h2>
+    <ConsolePageHeader page="organizationGovernance">
+      <template #description>
         <p>{{ t("创建、验证并发布组织治理基线。浏览器草稿与服务端已发布状态彼此独立。", "Create, validate, and publish the organization governance baseline. Browser drafts and published server state remain independent.") }}</p>
-      </div>
-    </header>
+      </template>
+    </ConsolePageHeader>
 
     <ConsoleInlineAlert v-if="error || revisionConflict" tone="danger">
       {{ localizedError || t("组织架构已发生变化，当前草稿没有丢失。请加载最新状态，比较后再继续发布。", "The organization structure changed while you were editing. Your draft is safe. Load the latest state and compare before publishing.") }}

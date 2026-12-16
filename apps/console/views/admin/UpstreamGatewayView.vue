@@ -1,138 +1,112 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { RouterLink } from "vue-router";
+import { Plus } from "@element-plus/icons-vue";
+import StatusPill from "@meshrix/ui-console/status-pill";
 import { useUpstreamGatewayView } from "./upstream-gateway/useUpstreamGatewayView";
-import {
-  readinessStateLabelKey,
-  useServiceReadiness,
-} from "./upstream-gateway/useServiceReadiness";
+import { readinessStateLabelKey, useServiceReadiness } from "./upstream-gateway/useServiceReadiness";
 import { useServerConsoleShellContext } from "#meshrix/console/server-console-shell-context";
 import ConsoleEmptyState from "../../components/ConsoleEmptyState.vue";
 import ConsoleInlineAlert from "../../components/ConsoleInlineAlert.vue";
 import { consoleMessages, currentConsoleLocale } from "../../i18n/console";
+import type { UpstreamGatewayService } from "../../lib/upstream-gateway-client";
 
+const { canAccessAdminView } = useServerConsoleShellContext().access;
+const canPublish = computed(() => canAccessAdminView("upstreamServicePublish"));
 const {
-  canAccessAdminView,
-} = useServerConsoleShellContext().access;
-
-const {
-  audit,
-  error,
-  gatewayAuditStatus,
-  gatewayAuditTime,
-  gatewayStateClass,
-  loading,
-  metrics,
-  refreshGateway,
-  selectedOperation,
-  selectedService,
-  selectedServiceId,
-  services,
-  status,
+  audit, error, gatewayAuditStatus, gatewayAuditTime, loading, metrics, refreshGateway,
+  selectedService, selectedServiceId, services, status,
 } = useUpstreamGatewayView();
-
 const { readinessStages } = useServiceReadiness({ services, audit, selectedService });
-// REQ-004 keyed dictionary: readiness strip labels resolve here, both locales.
-const readinessMessages = computed(() => consoleMessages[currentConsoleLocale.value].readiness);
+const msg = computed(() => consoleMessages[currentConsoleLocale.value]);
+const copy = computed(() => msg.value.gatewayOverview);
+const search = ref("");
+const matchingServices = computed(() => {
+  const query = search.value.trim().toLowerCase();
+  return services.value.filter((service: UpstreamGatewayService) =>
+    !query || [service.label, service.serviceId].some(value => value?.toLowerCase().includes(query)),
+  );
+});
 
 function stageLabel(key: string): string {
-  return readinessMessages.value[key] || key;
+  return msg.value.readiness[key] || key;
 }
-
 function stateLabel(state: string): string {
-  return readinessMessages.value[readinessStateLabelKey(state as any)] || state;
+  return stageLabel(readinessStateLabelKey(state as any));
 }
 </script>
 
 <template>
   <section class="upstream-gateway-layout">
     <header class="gateway-toolbar">
-      <span>服务 {{ services.length }}</span>
-      <span>转发 {{ metrics.totalForwardCount || 0 }}</span>
-      <span>失败 {{ metrics.totalFailureCount || 0 }}</span>
-      <button
-        class="table-action gateway-refresh-action"
-        type="button"
-        :disabled="loading"
-        :aria-busy="loading"
-        @click="refreshGateway"
-      >
-        {{ loading ? "刷新中" : "刷新" }}
-      </button>
+      <h2>{{ msg.nav.upstreamServices }} <span v-if="services.length">{{ services.length }}</span></h2>
+      <span v-if="status" role="status" class="gateway-sync">{{ copy.synced }}</span>
+      <div class="gateway-service-actions horizontal-action-group">
+        <button class="table-action" type="button" :disabled="loading" :aria-busy="loading" @click="refreshGateway">
+          {{ loading ? msg.actions.refreshing : msg.actions.refresh }}
+        </button>
+        <RouterLink v-if="canPublish" class="primary-action console-create-action" to="/admin/publish-upstream-service">
+          <Plus width="16" aria-hidden="true" /> {{ msg.nav.upstreamServicePublish }}
+        </RouterLink>
+      </div>
     </header>
-
     <ConsoleInlineAlert v-if="error" tone="danger">
       {{ error }}
       <template #action>
-        <button
-          class="table-action"
-          type="button"
-          :disabled="loading"
-          :aria-busy="loading"
-          @click="refreshGateway"
-        >
-          {{ loading ? "重试中" : "重试" }}
-        </button>
+        <button class="table-action" type="button" :disabled="loading" @click="refreshGateway">{{ msg.dashboard.retry }}</button>
       </template>
     </ConsoleInlineAlert>
-    <ConsoleInlineAlert v-if="status" tone="success">{{ status }}</ConsoleInlineAlert>
-
-    <main class="gateway-grid">
+    <ConsoleEmptyState
+      v-if="!services.length && !loading && !error"
+      class="gateway-start"
+      :title="msg.dashboard.noServices"
+      :description="copy.published"
+    />
+    <div v-if="services.length" class="gateway-grid">
       <section class="gateway-panel">
-          <div class="section-header">
-            <div>
-              <h3>上游服务</h3>
-            </div>
-          </div>
-        <button
-          v-for="service in services"
-          :key="service.serviceId"
-          class="service-row"
-          :class="{ active: selectedService?.serviceId === service.serviceId }"
-          type="button"
-          @click="selectedServiceId = service.serviceId"
-        >
-          <span>
-            <strong>{{ service.label || service.serviceId }}</strong>
-            <small>{{ service.serviceId }}</small>
-          </span>
-          <span class="gateway-state-dot" :class="gatewayStateClass(service.disabled)" :aria-label="service.disabled ? 'disabled' : 'active'" />
-        </button>
-        <ConsoleEmptyState
-          v-if="!services.length && !loading"
-          compact
-          title="暂无上游服务"
-          description="发布一个上游服务后，这里会显示它的运行时快照。"
-        >
-          <template v-if="canAccessAdminView('upstreamServicePublish')" #action>
-            <RouterLink class="table-action" to="/admin/publish-upstream-service">
-              发布服务
-            </RouterLink>
+        <input
+          v-if="services.length > 1 || search" v-model="search" class="gateway-search"
+          type="search" :placeholder="copy.search" :aria-label="copy.search" @keydown.esc="search = ''"
+        />
+        <div class="gateway-service-list">
+          <button
+            v-for="service in matchingServices" :key="service.serviceId"
+            class="service-row" :class="{ active: selectedService?.serviceId === service.serviceId }"
+            type="button" :aria-pressed="selectedService?.serviceId === service.serviceId"
+            :title="service.serviceId"
+            @click="selectedServiceId = service.serviceId"
+          >
+            <span>
+              <strong>{{ service.label || service.serviceId }}</strong>
+              <small><template v-if="service.serviceProtocol">{{ service.serviceProtocol.toUpperCase() }} · </template>{{ service.operations?.length ?? 0 }} {{ service.operations?.length === 1 ? msg.dashboard.operation : msg.dashboard.operations }}</small>
+            </span>
+            <StatusPill :enabled="!service.disabled" :label="service.disabled ? msg.dashboard.disabled : msg.dashboard.enabled" />
+          </button>
+        </div>
+        <ConsoleEmptyState v-if="!matchingServices.length" compact :title="copy.noMatch">
+          <template #action>
+            <button class="table-action" type="button" @click="search = ''">{{ copy.clearSearch }}</button>
           </template>
         </ConsoleEmptyState>
       </section>
 
-      <section class="gateway-stack">
+      <section v-if="selectedService && matchingServices.includes(selectedService)" class="gateway-stack">
         <section class="gateway-panel">
-          <div class="section-header">
+          <div class="section-header gateway-selection">
             <div>
-              <h3>{{ selectedService?.label || "未选择服务" }}</h3>
-              <p>{{ selectedService?.baseUrl || "external_services.*" }}</p>
+              <h3>{{ selectedService.label || selectedService.serviceId }}</h3>
+              <p v-if="selectedService.baseUrl">{{ selectedService.baseUrl }}</p>
             </div>
-            <div class="gateway-service-actions">
-              <span class="gateway-state">{{ selectedOperation?.operationKey || "none" }}</span>
-              <RouterLink
-                v-if="selectedService && canAccessAdminView('upstreamServicePublish')"
-                class="table-action"
-                :to="{ path: '/admin/publish-upstream-service', query: { serviceId: selectedService.serviceId } }"
-              >
-                管理发布
-              </RouterLink>
-            </div>
+            <RouterLink
+              v-if="canPublish" class="table-action"
+              :to="{ path: '/admin/publish-upstream-service', query: { serviceId: selectedService.serviceId } }"
+            >
+              {{ copy.manage }}
+            </RouterLink>
           </div>
-          <div v-if="selectedService" class="gateway-readiness">
-            <span class="gateway-readiness-heading">{{ readinessMessages.title }}</span>
-            <div class="gateway-readiness-strip" role="group" :aria-label="readinessMessages.title">
+          <div class="gateway-readiness">
+            <span class="gateway-readiness-heading">{{ msg.readiness.title }}</span>
+            <div class="gateway-readiness-strip" role="group" :aria-label="msg.readiness.title">
               <template v-for="stage in readinessStages" :key="stage.id">
                 <RouterLink
                   v-if="stage.link"
@@ -144,6 +118,7 @@ function stateLabel(state: string): string {
                 >
                   <span class="gateway-readiness-bar" aria-hidden="true" />
                   <small>{{ stageLabel(stage.label) }}</small>
+                  <span class="gateway-stage-state">{{ stateLabel(stage.state) }}</span>
                 </RouterLink>
                 <div
                   v-else
@@ -154,87 +129,65 @@ function stateLabel(state: string): string {
                 >
                   <span class="gateway-readiness-bar" aria-hidden="true" />
                   <small>{{ stageLabel(stage.label) }}</small>
+                  <span class="gateway-stage-state">{{ stateLabel(stage.state) }}</span>
                 </div>
               </template>
             </div>
           </div>
-          <table class="gateway-table">
+          <table v-if="selectedService.operations?.length" class="gateway-table gateway-operations">
             <thead>
               <tr>
-                <th>operation</th>
-                <th>method</th>
-                <th>path</th>
-                <th>risk</th>
+                <th>{{ copy.operation }}</th><th>{{ copy.method }}</th><th>{{ copy.path }}</th><th>{{ copy.risk }}</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="operation in selectedService?.operations || []" :key="operation.operationKey">
+              <tr v-for="operation in selectedService.operations" :key="operation.operationKey">
                 <td>{{ operation.operationKey }}</td>
                 <td>{{ operation.method }}</td>
                 <td>{{ operation.path }}</td>
-                <td><span class="gateway-state">{{ operation.risk }}</span></td>
+                <td :data-label="copy.risk">{{ operation.risk }}</td>
               </tr>
             </tbody>
           </table>
-          <ConsoleEmptyState
-            v-if="!(selectedService?.operations || []).length"
-            compact
-            title="暂无操作"
-            :description="selectedService ? '在发布流程中添加工具路径后，这里会列出该服务的操作。' : ''"
-          >
-            <template v-if="selectedService && canAccessAdminView('upstreamServicePublish')" #action>
+          <ConsoleEmptyState v-else compact :title="copy.noOperations">
+            <template v-if="canPublish" #action>
               <RouterLink
                 class="table-action"
                 :to="{ path: '/admin/publish-upstream-service', query: { serviceId: selectedService.serviceId } }"
               >
-                添加工具路径
+                {{ copy.addOperation }}
               </RouterLink>
             </template>
           </ConsoleEmptyState>
         </section>
-
-        <section class="gateway-panel">
-          <div class="section-header">
-            <div>
-              <h3>发布来源</h3>
-              <p>受治理的上游服务清单</p>
-            </div>
-          </div>
-          <p class="empty-copy">
-            此处显示已通过服务发布流程接受并加载的运行时快照。创建操作请在“发布服务”页面完成；更新、停用、重新发布和移除可通过上方“管理发布”进入。
-          </p>
-        </section>
-
-        <section class="gateway-panel">
-          <div class="section-header">
-            <div>
-              <h3>审计</h3>
-              <p>{{ audit.length }} 条</p>
-            </div>
-          </div>
-          <table class="gateway-table">
-            <thead>
-              <tr>
-                <th>事件</th>
-                <th>服务</th>
-                <th>结果</th>
-                <th>时间</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in audit.slice(0, 8)" :key="item.auditId">
-                <td>{{ item.eventType }}</td>
-                <td>{{ item.serviceId }}</td>
-                <td>{{ gatewayAuditStatus(item) }}</td>
-                <td>{{ gatewayAuditTime(item) }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <ConsoleEmptyState v-if="!audit.length && !loading" compact title="暂无审计事件" />
-        </section>
-
       </section>
-    </main>
+      <ConsoleEmptyState v-else-if="matchingServices.length" compact :title="copy.select" />
+    </div>
+    <details class="gateway-disclosure">
+      <summary>{{ copy.source }}</summary>
+      <p v-if="selectedService && matchingServices.includes(selectedService)" class="gateway-identifier">{{ copy.identifier }} <code>{{ selectedService.serviceId }}</code></p>
+      <p class="empty-copy">{{ copy.sourceBody }}</p>
+    </details>
+    <details class="gateway-disclosure">
+      <summary>
+        {{ copy.audit }} <span>{{ audit.length }}</span>
+        <span v-if="status" class="gateway-metrics">{{ copy.forwards }} {{ metrics.totalForwardCount || 0 }} · {{ copy.failures }} {{ metrics.totalFailureCount || 0 }}</span>
+      </summary>
+      <table v-if="audit.length" class="gateway-table">
+        <thead>
+          <tr><th>{{ copy.event }}</th><th>{{ copy.service }}</th><th>{{ copy.result }}</th><th>{{ copy.time }}</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="item in audit" :key="item.auditId">
+            <td>{{ item.eventType }}</td>
+            <td>{{ item.serviceId }}</td>
+            <td>{{ gatewayAuditStatus(item) }}</td>
+            <td>{{ gatewayAuditTime(item) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else class="empty-copy">{{ loading ? msg.dashboard.loading : error ? error : copy.auditEmpty }}</p>
+    </details>
   </section>
 </template>
 
@@ -242,29 +195,62 @@ function stateLabel(state: string): string {
 .upstream-gateway-layout {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-4);
   min-width: 0;
+  width: 100%;
+  container-type: inline-size;
 }
 
 .gateway-toolbar {
-  align-items: center;
   display: flex;
+  align-items: center;
+  gap: var(--space-3);
   flex-wrap: wrap;
-  gap: var(--space-4);
-  min-height: 38px;
-  color: var(--console-ink-secondary);
-  font-size: var(--text-base);
-  font-variant-numeric: tabular-nums;
+  margin-bottom: var(--space-3);
 }
 
-.gateway-refresh-action {
-  margin-left: auto;
+.gateway-toolbar h2 {
+  margin: 0 auto 0 0;
+  font-size: var(--text-5xl);
 }
+
+.gateway-toolbar h2 span,
+.gateway-disclosure span {
+  font-size: var(--text-base);
+  color: var(--text-muted);
+  font-weight: var(--font-normal);
+}
+
+.gateway-start { padding-block: var(--space-12); border-top: 1px solid var(--console-rule); }
+
+.gateway-sync {
+  color: var(--success);
+  font-size: var(--text-md);
+}
+
+.gateway-disclosure {
+  border-top: 1px solid var(--console-rule);
+  padding-top: var(--space-4);
+  font-size: var(--text-lg);
+}
+
+.gateway-disclosure summary {
+  cursor: pointer;
+  font-weight: var(--font-medium);
+  overflow-wrap: anywhere;
+}
+
+.gateway-metrics { float: right; }
+.gateway-search { margin-bottom: var(--space-2); font-size: var(--text-base); }
+.gateway-service-list { max-height: 48vh; overflow: auto; padding: var(--space-1); }
+.gateway-service-actions { --horizontal-action-control-height: 38px; }
+.gateway-panel .section-header > div, .service-row strong { overflow-wrap: anywhere; }
+.gateway-service-list .standard-status-pill { font-size: var(--text-md); }
 
 .gateway-grid {
   display: grid;
   gap: var(--space-6);
-  grid-template-columns: minmax(230px, 0.75fr) minmax(0, 1.75fr);
+  grid-template-columns: minmax(260px, 0.75fr) minmax(0, 1.75fr);
   align-items: start;
   min-width: 0;
 }
@@ -321,9 +307,7 @@ function stateLabel(state: string): string {
 }
 
 .section-header p,
-.empty-copy,
-.gateway-form-grid span,
-.gateway-forward-body span {
+.empty-copy {
   color: var(--console-ink-secondary);
   font-size: var(--text-base);
   line-height: var(--leading-relaxed);
@@ -369,33 +353,9 @@ function stateLabel(state: string): string {
 }
 
 .service-row small {
-  color: var(--console-ink-secondary);
-  font-size: var(--text-base);
+  color: var(--text-muted);
+  font-size: var(--text-md);
   overflow-wrap: anywhere;
-}
-
-.gateway-state {
-  background: var(--console-frame);
-  border-radius: var(--radius-full);
-  color: var(--console-ink-secondary);
-  font-size: var(--text-base);
-  padding: var(--space-0-5) var(--space-2);
-}
-
-.gateway-state-dot {
-  border-radius: var(--radius-full);
-  display: inline-block;
-  height: 10px;
-  width: 10px;
-  flex: 0 0 10px;
-}
-
-.gateway-state-dot.active {
-  background: var(--success);
-}
-
-.gateway-state-dot.disabled {
-  background: var(--console-ink-secondary);
 }
 
 .gateway-table {
@@ -420,63 +380,23 @@ function stateLabel(state: string): string {
   font-weight: 600;
 }
 
-.gateway-form-grid {
-  display: grid;
-  gap: var(--space-2-5);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.gateway-form-grid label,
-.gateway-forward-body {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.gateway-form-grid input,
-.gateway-form-grid select,
-.gateway-forward-body textarea {
-  border: 1px solid var(--console-rule);
-  border-radius: var(--radius-sm);
-  min-height: 38px;
-  padding: var(--space-2) var(--space-2-5);
-  width: 100%;
-  min-width: 0;
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  font: inherit;
-}
-
-.gateway-actions button,
-.table-action,
-.tool-button {
-  border: 1px solid var(--console-rule);
-  border-radius: var(--radius-sm);
-  min-height: 36px;
-  padding: var(--space-1-5) var(--space-2-5);
-}
-
-.tool-button {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--text-on-brand);
-}
-
-pre {
-  background: var(--console-frame);
-  border-radius: var(--radius-sm);
-  margin: 0;
-  max-height: 360px;
-  overflow: auto;
-  padding: var(--space-2-5);
-}
-
 .gateway-readiness {
   display: grid;
   gap: var(--space-2);
   margin-bottom: var(--space-3-5);
 }
 
+.gateway-identifier { overflow-wrap: anywhere; user-select: text; }
+.gateway-identifier code { margin-left: var(--space-2); user-select: all; }
+.gateway-selection.section-header {
+  align-items: center;
+  flex-direction: row;
+  text-align: left;
+}
+
+.gateway-selection > div { min-width: 0; flex: 1; }
+.gateway-stage-state { color: var(--text-muted); font-size: var(--text-md); text-align: center; }
+.gateway-readiness a:hover { text-decoration: underline; }
 .gateway-readiness-heading {
   color: var(--console-ink-secondary);
   font-size: var(--text-md);
@@ -517,13 +437,15 @@ pre {
   text-align: center;
 }
 
-.gateway-readiness-segment[data-state="done"] small {
+.gateway-readiness-segment[data-state="done"] .gateway-stage-state {
   color: var(--success);
 }
 
-@media (max-width: 880px) {
-  .gateway-grid,
-  .gateway-form-grid {
+@container (max-width: 760px) {
+  .gateway-service-list { max-height: 195px; }
+  .gateway-sync { display: none; }
+  .gateway-toolbar h2 { font-size: var(--text-4xl); }
+  .gateway-grid {
     grid-template-columns: 1fr;
   }
 
@@ -533,5 +455,25 @@ pre {
     border-right: 0;
     border-bottom: 1px solid var(--console-rule);
   }
+}
+
+@container (max-width: 560px) {
+  .gateway-readiness-strip { grid-template-columns: 1fr; }
+  .gateway-readiness-segment { grid-template-columns: auto 1fr auto; align-items: center; }
+  .gateway-readiness-segment small { text-align: left; }
+  .gateway-readiness-bar { width: 8px; height: 8px; }
+  .gateway-operations thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; }
+  .gateway-operations tbody { display: block; }
+  .gateway-operations tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-1) var(--space-2);
+    border-top: 1px solid var(--console-rule);
+    padding-block: var(--space-3);
+  }
+  .gateway-operations td { border: 0; padding: 0; }
+  .gateway-operations td:first-child { grid-column: 1 / -1; font-weight: var(--font-semibold); }
+  .gateway-operations td:last-child { grid-column: 1 / -1; font-size: var(--text-md); color: var(--text-muted); }
+  .gateway-operations td:last-child::before { content: attr(data-label) " "; }
 }
 </style>

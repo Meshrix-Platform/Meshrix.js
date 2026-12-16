@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { createConsoleOverlayController } from "../../composables/console-overlay-controller";
 import { useConsoleSideNavContext } from "../../composables/consoleSideNavContext";
 import ConsoleSideNavBackdrop from "./side-nav/ConsoleSideNavBackdrop.vue";
 import ConsoleSideNavBrand from "./side-nav/ConsoleSideNavBrand.vue";
 import ConsoleSideNavFooter from "./side-nav/ConsoleSideNavFooter.vue";
 import ConsoleSideNavOperationsSection from "./side-nav/ConsoleSideNavOperationsSection.vue";
+import ConsoleSideNavOrganizationSection from "./side-nav/ConsoleSideNavOrganizationSection.vue";
 import ConsoleSideNavPermissionSection from "./side-nav/ConsoleSideNavPermissionSection.vue";
 import ConsoleSideNavPrimaryLinks from "./side-nav/ConsoleSideNavPrimaryLinks.vue";
 import ConsoleSideNavServiceSection from "./side-nav/ConsoleSideNavServiceSection.vue";
 import ConsoleSideNavSystemSection from "./side-nav/ConsoleSideNavSystemSection.vue";
-import ConsoleSideNavToolsSection from "./side-nav/ConsoleSideNavToolsSection.vue";
 import ConsoleSideNavVersionSection from "./side-nav/ConsoleSideNavVersionSection.vue";
 
 defineOptions({ name: "ConsoleSideNav" });
@@ -27,6 +28,24 @@ const {
 /* Nav sections are gated on scopes + features from async console state;
    show a skeleton instead of letting sections pop in one by one. */
 const showNavSkeleton = computed(() => isAuthenticated.value && !consoleState.value);
+
+const sidebar = ref<HTMLElement | null>(null);
+const overlay = createConsoleOverlayController({
+  root: sidebar,
+  open: sideNavOpen,
+  onClose: () => { sideNavOpen.value = false; },
+});
+watch(sideNavOpen, open => {
+  if (open) void overlay.activate();
+  else overlay.deactivate();
+});
+onBeforeUnmount(overlay.deactivate);
+
+function closeAfterNavigation(event: MouseEvent) {
+  if (sideNavOpen.value && event.defaultPrevented && event.target instanceof Element && event.target.closest("a.side-link")) {
+    sideNavOpen.value = false;
+  }
+}
 
 let stopResizeListeners: (() => void) | null = null;
 
@@ -89,6 +108,7 @@ onBeforeUnmount(stopSideNavResize);
 
 <template>
   <aside
+    ref="sidebar"
     class="side-nav"
     :class="{
       'is-open': sideNavOpen,
@@ -99,7 +119,7 @@ onBeforeUnmount(stopSideNavResize);
   >
     <div class="side-nav-primary" :inert="!isAuthenticated">
       <ConsoleSideNavBrand />
-      <nav class="side-nav-links">
+      <nav class="side-nav-links" @click="closeAfterNavigation">
         <div v-if="showNavSkeleton" class="side-nav-skeleton" aria-hidden="true">
           <span class="sk sk-title" />
           <span class="sk sk-text" />
@@ -111,10 +131,10 @@ onBeforeUnmount(stopSideNavResize);
         <template v-else>
           <ConsoleSideNavPrimaryLinks />
           <ConsoleSideNavServiceSection />
-          <ConsoleSideNavToolsSection />
           <ConsoleSideNavPermissionSection />
-          <ConsoleSideNavSystemSection />
+          <ConsoleSideNavOrganizationSection />
           <ConsoleSideNavOperationsSection />
+          <ConsoleSideNavSystemSection />
           <ConsoleSideNavVersionSection />
         </template>
       </nav>
@@ -122,7 +142,7 @@ onBeforeUnmount(stopSideNavResize);
       <ConsoleSideNavFooter />
     </div>
     <div
-      v-if="isAuthenticated && !sideNavCollapsed"
+      v-if="isAuthenticated && !sideNavCollapsed && !sideNavOpen"
       class="side-nav-resize"
       role="separator"
       aria-orientation="vertical"

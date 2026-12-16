@@ -39,7 +39,7 @@ withDefaults(defineProps<{
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  padding: var(--space-12) var(--space-6);
+  padding: var(--space-8) var(--space-4);
   text-align: center;
   color: var(--console-ink-secondary);
 }
@@ -47,9 +47,9 @@ withDefaults(defineProps<{
 .console-empty-state::before {
   content: "";
   display: block;
-  width: 48px;
-  height: 48px;
-  margin-bottom: var(--space-3);
+  width: 34px;
+  height: 34px;
+  margin-bottom: var(--space-1);
   background-color: var(--border-strong);
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='22 12 16 12 14 15 10 15 8 12 2 12'/%3E%3Cpath d='M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E");
   -webkit-mask-size: contain;
@@ -62,7 +62,7 @@ withDefaults(defineProps<{
 }
 
 .console-empty-state.is-compact {
-  padding: var(--space-8) var(--space-4);
+  padding: var(--space-5) var(--space-3);
 }
 
 .console-empty-state.is-compact::before {
@@ -71,7 +71,7 @@ withDefaults(defineProps<{
 
 .console-empty-state-title {
   color: var(--text-primary);
-  font-size: var(--text-2xl);
+  font-size: var(--text-lg);
   font-weight: var(--font-semibold);
 }
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../components/ConsolePageHeader.vue";
 import { computed, onMounted } from 'vue';
 import StatusPill from '@meshrix/ui-console/status-pill';
 import ConsoleEmptyState from '../components/ConsoleEmptyState.vue';
@@ -72,12 +73,9 @@ onMounted(() => {
     </div>
 
     <!-- ─── Toolbar ──────────────────────────────────────────────────── -->
-    <div class="ws-toolbar">
-      <h2 class="visually-hidden">智能体工作空间</h2>
-      <div class="ws-toolbar-actions">
+    <ConsolePageHeader page="workspaces" :count="workspaces.length">
         <button class="tool-button" type="button" @click="panel = 'create'">新建工作空间</button>
-      </div>
-    </div>
+    </ConsolePageHeader>
 
     <!-- ─── Two-column layout ────────────────────────────────────────── -->
     <div class="ws-layout" :class="{ 'ws-layout-expanded-cards': panel === 'list' }">
@@ -172,14 +170,6 @@ onMounted(() => {
   min-width: 0;
   min-height: 0;
 }
-.ws-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
-}
-.ws-toolbar-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-
 .ws-layout {
   display: grid;
   grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1.4fr);
@@ -196,12 +186,12 @@ onMounted(() => {
 .ws-layout.ws-layout-expanded-cards .ws-list { overflow: visible; }
 
 .ws-card {
-  --split-toggle-card-radius: var(--radius-md);
-  --split-toggle-card-bg: var(--bg-surface);
-  --split-toggle-card-border-color: var(--console-rule);
-  --split-toggle-card-open-bg: var(--bg-surface);
-  --split-toggle-card-open-border-color: var(--console-rule);
-  --split-toggle-card-padding: var(--space-5);
+  --split-toggle-card-radius: 0;
+  --split-toggle-card-bg: transparent;
+  --split-toggle-card-border-color: transparent;
+  --split-toggle-card-open-bg: transparent;
+  --split-toggle-card-open-border-color: transparent;
+  --split-toggle-card-padding: var(--space-4) 0;
   --split-toggle-card-main-gap: var(--space-1);
   --split-toggle-card-body-gap: var(--space-3);
   --split-toggle-card-toggle-width: 44px;
@@ -227,8 +217,8 @@ onMounted(() => {
   z-index: 1;
 }
 .ws-card.expanded {
-  --split-toggle-card-open-border-color: var(--console-rule);
-  --split-toggle-card-open-bg: var(--bg-surface);
+  --split-toggle-card-open-border-color: transparent;
+  --split-toggle-card-open-bg: transparent;
   z-index: 2;
 }
 .ws-card-summary {

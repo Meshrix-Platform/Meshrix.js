@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../../../components/ConsolePageHeader.vue";
 import { computed } from "vue";
 import { toolRiskLabel } from "../../../composables/console-tool-display-utils";
 import type {
@@ -58,16 +59,13 @@ const toolUsageRows = computed(() => {
 </script>
 
 <template>
-  <article class="surface-card">
-    <div class="section-header">
-      <div>
-        <h3>工具统计</h3>
-      </div>
+  <article class="surface-card tool-report">
+    <ConsolePageHeader page="toolStats">
       <div class="section-tags">
         <span>目录指纹 {{ catalogState?.fingerprint?.slice(0, 12) || "未加载" }}</span>
         <span>工具 {{ activeToolCount }}/{{ toolCount }}</span>
       </div>
-    </div>
+    </ConsolePageHeader>
 
     <div class="detail-metrics gateway-metrics">
       <div>

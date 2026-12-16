@@ -257,7 +257,7 @@ describe("recording governance console", () : any => {
     const wrapper = mount(RecordingGovernanceView);
     await flushPromises();
     const text = wrapper.text();
-    expect(text).toContain("Recording Governance");
+    expect(text).toContain("Recording Policy");
     expect(text).toContain("enterprise_local");
     expect(text).toContain("organization");
     expect(text).toContain("Pending Recording Obligations");

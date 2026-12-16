@@ -1,5 +1,9 @@
 :root {
-  --console-frame: color-mix(in srgb, var(--bg-surface) 96%, var(--text-primary));
+  --console-canvas: color-mix(in srgb, var(--bg-surface) 98%, var(--brand));
+  --console-canvas-width: 1100px;
+  --console-gutter: clamp(var(--space-5), 3vw, var(--space-12));
+  --console-quiet: color-mix(in srgb, var(--text-primary) 66%, var(--console-canvas));
+  --console-frame: color-mix(in srgb, var(--console-canvas) 96%, var(--text-primary));
   --console-rule: color-mix(in srgb, var(--bg-surface) 86%, var(--text-primary));
   --console-ink-secondary: color-mix(in srgb, var(--text-primary) 82%, var(--bg-surface));
   --console-hover: color-mix(in srgb, var(--bg-surface) 92%, var(--text-primary));
@@ -19,7 +23,12 @@
 }
 
 .dashboard-shell.is-locked {
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.dashboard-shell.is-locked .side-nav,
+.dashboard-shell.is-locked .topbar {
+  display: none;
 }
 
 .side-nav {
@@ -27,12 +36,13 @@
   top: 0;
   z-index: var(--z-sidebar);
   height: 100vh;
+  height: 100dvh;
   width: var(--sidebar-width);
   padding: var(--space-3);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  border-right: 0;
+  border-right: 1px solid var(--console-rule);
   background: var(--console-frame);
   min-width: 0;
   transition: var(--sidebar-transition);
@@ -86,18 +96,6 @@
 .is-resizing-side-nav {
   cursor: col-resize;
   user-select: none;
-}
-
-.dashboard-shell.is-locked .side-nav-primary,
-.dashboard-shell.is-locked .topbar {
-  opacity: 0.52;
-  filter: saturate(0.55);
-}
-
-.dashboard-shell.is-locked .side-nav-primary,
-.dashboard-shell.is-locked .topbar-sidebar-toggle,
-.dashboard-shell.is-locked .topbar-tools {
-  pointer-events: none;
 }
 
 .dashboard-shell.is-locked .side-link,
@@ -191,18 +189,6 @@
 .side-nav-section {
   min-width: 0;
   display: grid;
-  gap: var(--space-1);
-  padding: var(--space-2) 0 var(--space-1);
-  border-top: 1px solid var(--border-subtle);
-}
-
-.side-nav-section-title {
-  margin: 0 0 var(--space-0-5);
-  padding: 0 var(--space-2);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  letter-spacing: 0.02em;
 }
 
 .side-link,

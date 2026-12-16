@@ -1,3 +1,4 @@
+import { adminDestination } from "./console-admin-destination";
 import { computed, type ComputedRef, type Ref } from "vue";
 import type { RouteLocationNormalizedLoaded } from "vue-router";
 import type { consoleMessages } from "../i18n/console";
@@ -19,6 +20,10 @@ type ConsoleShellRouteControllerOptions = {
 
 function adminRouteTitle(adminView: string, messages: ConsoleShellRouteMessages) : any {
   switch (adminView) {
+    case "rolesAndTeams":
+      return messages.nav.rolesAndTeams;
+    case "recordingGovernance":
+      return messages.nav.recordingGovernance;
     case "operationPermission":
       return messages.nav.operationPermission;
     case "tools":
@@ -89,7 +94,7 @@ export function createConsoleShellRouteController(options: ConsoleShellRouteCont
     const contributedTitle: any = String(options.route.meta?.title || "").trim();
     if (contributedTitle) return contributedTitle;
     if (activeRouteView.value === "admin") {
-      return adminRouteTitle(activeRouteAdminView.value, messages);
+      return adminRouteTitle(adminDestination(activeRouteAdminView.value, options.route.query).id, messages);
     }
     return routeViewTitle(activeRouteView.value, messages);
   });

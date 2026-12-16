@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../../ConsolePageHeader.vue";
+import { consoleMessages, currentConsoleLocale } from "../../../i18n/console";
 import { computed } from "vue";
 import ConsoleDescriptionList from "../../ConsoleDescriptionList.vue";
 import type { ProductionHealthResponse } from "../../../lib/production-health";
@@ -56,16 +58,12 @@ const healthMetaItems = computed(() => [
 
 <template>
   <article class="surface-card production-health-hero">
-    <div class="section-header">
-      <div>
-        <h3>交付门禁</h3>
-        <p>汇总生产准入报告、质量门禁、运行时治理、权限安全、备份恢复和发版连续性状态。</p>
-      </div>
+    <ConsolePageHeader page="productionHealth">
       <div class="section-tags">
         <span>{{ health?.latestReport?.runId || "无报告" }}</span>
         <span>{{ reportGeneratedAt }}</span>
       </div>
-    </div>
+    </ConsolePageHeader>
 
     <div v-if="loadError" class="status-strip danger">
       <strong>读取失败</strong>
@@ -101,7 +99,10 @@ const healthMetaItems = computed(() => [
       <span>{{ capabilityBindingGuard.securityMode || capabilityBindingGuard.status }} · {{ capabilityBindingGuard.message }}</span>
     </div>
 
-    <ConsoleDescriptionList :items="healthMetaItems" :columns="4" />
+    <details class="console-disclosure">
+      <summary>{{ consoleMessages[currentConsoleLocale].pageLayout.reportDetails }}</summary>
+      <ConsoleDescriptionList :items="healthMetaItems" :columns="4" />
+    </details>
   </article>
 </template>
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../../components/ConsolePageHeader.vue";
 import { computed, ref } from "vue";
 import { useServerConsoleShellContext } from '#meshrix/console/server-console-shell-context';
 import ToolAuditCard from './tools/ToolAuditCard.vue';
@@ -55,14 +56,16 @@ const isStatsView = computed(() => adminView.value === "toolStats");
 <template>
   <section class="tools-layout">
     <template v-if="isCatalogView">
+      <ConsolePageHeader page="toolList" />
       <article class="tool-catalog-workspace">
         <div class="section-header tool-catalog-meta-bar">
           <div class="section-tags">
-            <span>目录指纹 {{ operationPermissionCatalogState?.fingerprint?.slice(0, 12) || "未加载" }}</span>
             <span>工具集 {{ operationPermissionToolGroups.length }}</span>
             <span>原子工具 {{ operationPermissionTools.length }}</span>
             <span>默认 {{ defaultAgentToolCount }}</span>
             <span>内部 {{ internalOperationPermissionToolCount }}</span>
+            <details v-if="operationPermissionCatalogState?.fingerprint" class="catalog-fingerprint"><summary>目录指纹 {{ operationPermissionCatalogState.fingerprint.slice(0, 12) }}</summary><code>{{ operationPermissionCatalogState.fingerprint }}</code></details>
+            <span v-else>目录指纹 未加载</span>
           </div>
           <ToolCatalogSearch
             :tools="operationPermissionTools"

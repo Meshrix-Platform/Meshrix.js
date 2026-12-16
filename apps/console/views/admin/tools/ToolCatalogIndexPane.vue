@@ -50,14 +50,14 @@ function renderScopeLabel(scopeId: string) {
       >
         <span class="tool-catalog-index-title">
           <strong>{{ group.label }}</strong>
-          <small>{{ group.id }}</small>
+          <small v-if="selectedToolsetId === group.id">{{ group.id }}</small>
         </span>
         <span class="tool-catalog-index-badges">
           <span>{{ group.defaultForAgents ? "默认" : group.grantable ? "可授予" : "受限" }}</span>
           <span>{{ group.toolCount }} 个</span>
           <span>{{ toolRiskLabel(group.maxRisk) }}</span>
         </span>
-        <span class="tool-catalog-index-meta">
+        <span v-if="selectedToolsetId === group.id" class="tool-catalog-index-meta">
           {{ group.requiredScopes.map(renderScopeLabel).join("，") || "未声明权限" }}
         </span>
       </button>

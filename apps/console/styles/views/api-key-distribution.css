@@ -2,13 +2,13 @@
 .api-key-distribution-header p, .api-key-create-card .section-header p, .api-key-list-card .section-header p { max-width: 76ch; }
 .api-key-empty { color: var(--console-ink-secondary); text-align: left; line-height: var(--leading-relaxed); }
 .api-key-empty strong { display: block; color: var(--text-primary); margin-bottom: var(--space-2); }
-.api-key-reveal { border-color: var(--warning-border); background: var(--warning-surface); display: grid; gap: var(--space-3); }
+.api-key-reveal { padding-block: var(--space-4); border-block: 1px solid var(--warning-border); display: grid; gap: var(--space-3); }
 .api-key-reveal .api-key-reveal-notice { color: var(--warning-text); font-size: var(--text-lg); font-weight: var(--font-medium); }
 .api-key-reveal h3, .api-key-record h4 { margin: var(--space-1) 0; }
 .api-key-reveal p { max-width: 80ch; margin: 0; color: var(--console-ink-secondary); }
 .api-key-reveal .api-key-reveal-agent { color: var(--text-primary); font-weight: var(--font-semibold); }
 .api-key-secret { display: block; overflow-wrap: anywhere; padding: var(--space-3); border: 1px solid var(--warning-border); border-radius: var(--radius-md); background: var(--bg-surface); font-family: var(--font-mono); user-select: all; }
-.api-key-reveal-actions, .api-key-record-actions { display: flex; gap: var(--space-2); }
+.api-key-reveal-actions, .api-key-record-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .api-key-import-row { display: flex; justify-content: flex-end; margin-bottom: var(--space-2); }
 .api-key-create-actions { display: grid; gap: var(--space-2); margin-top: var(--space-3); justify-items: end; }
 .api-key-create-actions .horizontal-action-group { display: flex; gap: var(--space-2); }
@@ -40,7 +40,7 @@
 .api-key-record-actions { justify-content: flex-end; margin-top: var(--space-3); }
 .api-key-danger-action { color: var(--danger); border-color: var(--danger-border); }
 
-.api-key-setup-card { overflow: hidden; }
+.api-key-setup-card { min-width: 0; }
 .api-key-setup-header { margin-bottom: var(--space-4); }
 .api-key-setup-header h3 { margin-top: 0; }
 .api-key-setup-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0 0 var(--space-5); padding: 0 0 var(--space-3); border-bottom: 1px solid var(--console-rule); background: transparent; }

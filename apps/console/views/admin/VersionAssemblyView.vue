@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../../components/ConsolePageHeader.vue";
 import BinaryCheckbox from "@meshrix/ui-console/binary-checkbox";
 import SplitToggleCard from "../../components/SplitToggleCard.vue";
 import StatusPill from "@meshrix/ui-console/status-pill";
@@ -50,18 +51,16 @@ const {
 
 <template>
   <section class="version-assembly-layout" data-testid="version-assembly-view">
-    <article class="surface-card version-assembly-hero">
-      <div class="section-header">
-        <div>
-          <h3>版本装配</h3>
-          <p>从内部架构事实源生成层级模块清单，并以架构模块作为唯一装配选择入口。</p>
-          <p>装配选择只以架构模块为准；运行态发现仅作为校验依据。</p>
-        </div>
+    <ConsolePageHeader page="versionAssembly">
+      <template #status>
         <StatusPill
           :tone="loading ? 'info' : loadError ? 'warning' : 'success'"
           :label="localizeStatusPillLabel(loading ? '同步中' : loadError ? '部分读取' : '已同步')"
         />
-      </div>
+      </template>
+      <template #description>装配选择只以架构模块为准；运行态发现仅作为校验依据。</template>
+    </ConsolePageHeader>
+    <article class="surface-card version-assembly-hero">
       <div class="detail-metrics version-assembly-metrics">
         <div>
           <span>架构组件</span>

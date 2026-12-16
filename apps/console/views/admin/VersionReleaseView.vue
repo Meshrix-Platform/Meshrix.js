@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../../components/ConsolePageHeader.vue";
 import { onMounted, ref } from "vue";
 import VersionReleaseBaselineCard from "../../components/admin/version-release/VersionReleaseBaselineCard.vue";
 import VersionReleaseReadinessCard from "../../components/admin/version-release/VersionReleaseReadinessCard.vue";
@@ -40,6 +41,7 @@ usePageRefreshHandler(
 
 <template>
   <section class="version-release-layout">
+    <ConsolePageHeader page="versionRelease" />
     <VersionReleaseReadinessCard
       :health="productionHealth"
       :health-error="productionHealthError"

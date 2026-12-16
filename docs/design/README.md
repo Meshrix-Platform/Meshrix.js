@@ -60,8 +60,15 @@ copied: `apps/console/components/MeshrixJsMark.vue` (theme-aware inline SVG).
 | Shared console components | `../../packages/ui-console/src/` (`StatusPill`, `OptionBar`, `BinaryCheckbox`) and `components/` |
 | Copy and localization rules | `i18n/README.md`, `i18n/console-messages.ts` |
 
-The internal Console uses neutral framed work surfaces, thin rules, and the
-existing typography, spacing, and control scales. Its `--console-*` aliases
+The internal Console lays out the main content directly on the page canvas.
+Use the shared [page header](../../apps/console/components/ConsolePageHeader.vue)
+for the title, status and page actions. Separate sections with spacing and
+thin rules. Keep the page and its main sections free of enclosing card borders,
+rounded backgrounds and shadows. Use local boundaries for interactive elements,
+selected rows, overlays and feedback. Keep each route under one root element
+so navigation transitions finish before the next view mounts.
+
+The Console uses the existing typography, spacing and control scales. Its `--console-*` aliases
 are defined once in `styles/layout/shell-sidebar.css` at document scope so
 detached dialogs and teleported controls inherit the same system. Secondary
 ink mixes 82% primary text with the surface; all fourteen appearance presets

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../../components/ConsolePageHeader.vue";
 import { computed } from "vue";
 import StatusPill from "@meshrix/ui-console/status-pill";
 import { formatCompactDate } from "@meshrix/ui-console/console-format-utils";
@@ -176,10 +177,9 @@ const hasProgress = computed(
 
 <template>
   <section class="managed-endpoints-layout" :aria-busy="loading">
-    <section class="surface-card">
-      <div class="section-header">
+    <ConsolePageHeader page="managedEndpoints">
         <button
-          class="tool-button-ghost"
+          class="tool-button tool-button-ghost"
           data-testid="managed-refresh"
           type="button"
           :disabled="loading"
@@ -187,8 +187,8 @@ const hasProgress = computed(
         >
           {{ loading ? msg.refreshBusy : msg.refresh }}
         </button>
-      </div>
-
+    </ConsolePageHeader>
+    <section class="surface-card">
       <form v-if="canManage" class="managed-create-form" @submit.prevent="createEndpoint">
         <h3 class="managed-group-title">{{ msg.createTitle }}</h3>
         <label class="field">
@@ -235,16 +235,16 @@ const hasProgress = computed(
             autocomplete="off"
           />
           <button
-            class="tool-button-ghost"
+            class="tool-button tool-button-ghost"
             type="button"
             @click="tokenRevealed ? hideToken() : revealToken()"
           >
             {{ tokenRevealed ? msg.enrollmentHide : msg.enrollmentReveal }}
           </button>
-          <button class="tool-button-ghost" type="button" @click="copyToken">
+          <button class="tool-button tool-button-ghost" type="button" @click="copyToken">
             {{ tokenCopied ? msg.enrollmentCopied : msg.enrollmentCopy }}
           </button>
-          <button class="tool-button-ghost" type="button" @click="dismissToken">
+          <button class="tool-button tool-button-ghost" type="button" @click="dismissToken">
             {{ msg.enrollmentDismiss }}
           </button>
         </div>
@@ -365,7 +365,7 @@ const hasProgress = computed(
               <span v-for="id in unpublishedAllowed" :key="id" class="managed-unpublished-chip">
                 {{ id }}
                 <button
-                  class="tool-button-ghost"
+                  class="tool-button tool-button-ghost"
                   type="button"
                   :aria-label="`${msg.policyRemoveUnpublished} ${id}`"
                   @click="removeAllowed(id)"
@@ -475,7 +475,7 @@ const hasProgress = computed(
               </h4>
               <div class="horizontal-action-group">
                 <button
-                  class="tool-button-ghost"
+                  class="tool-button tool-button-ghost"
                   data-testid="managed-task-refresh"
                   type="button"
                   :disabled="Boolean(actionBusy)"
@@ -567,7 +567,7 @@ const hasProgress = computed(
                 <h5 class="managed-group-title">{{ msg.eventsTitle }}</h5>
                 <div class="horizontal-action-group">
                   <button
-                    class="tool-button-ghost"
+                    class="tool-button tool-button-ghost"
                     data-testid="managed-events-refresh"
                     type="button"
                     :disabled="eventsBusy"
@@ -576,7 +576,7 @@ const hasProgress = computed(
                     {{ eventsBusy ? msg.refreshBusy : msg.eventsRefresh }}
                   </button>
                   <button
-                    class="tool-button-ghost"
+                    class="tool-button tool-button-ghost"
                     data-testid="managed-events-follow"
                     type="button"
                     @click="toggleTaskEventFollow"
@@ -624,11 +624,11 @@ const hasProgress = computed(
 }
 .section-subtitle {
   color: var(--console-ink-secondary);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   margin: 0;
 }
 .managed-group-title {
-  font-size: var(--text-md);
+  font-size: var(--text-lg);
   margin: 0;
 }
 .managed-create-form,
@@ -649,10 +649,20 @@ const hasProgress = computed(
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
+}
+@container console-content (min-width: 700px) {
+  .managed-create-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(180px, .6fr) auto;
+    align-items: end;
+    padding: var(--space-5) 0 0;
+  }
+  .managed-create-form > h3 { grid-column: 1 / -1; }
+  .managed-create-form > button { align-self: end; min-height: 38px; }
 }
 .managed-enrollment {
-  padding: var(--space-3);
+  padding-block: var(--space-3);
 }
 .managed-enrollment-row {
   display: flex;
@@ -678,6 +688,8 @@ const hasProgress = computed(
   min-width: 0;
   position: sticky;
   top: var(--space-3);
+  max-height: calc(100dvh - var(--topbar-height) - var(--space-12));
+  overflow-y: auto;
 }
 .managed-device-item,
 .managed-task-item {
@@ -686,16 +698,19 @@ const hasProgress = computed(
   align-items: flex-start;
   gap: var(--space-1);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--console-rule);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
+  color: var(--text-primary);
   text-align: left;
   cursor: pointer;
 }
 .managed-device-item.is-active,
 .managed-task-item.is-active {
-  border-color: var(--console-accent, currentColor);
+  background: var(--console-selected);
+  border-color: var(--console-rule);
 }
+.managed-device-item:hover, .managed-task-item:hover { background: var(--console-hover); }
 .managed-device-label {
   font-weight: 600;
 }
@@ -782,7 +797,7 @@ const hasProgress = computed(
   grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--space-1) var(--space-3);
   margin: 0;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
 }
 .managed-task-meta dt {
   color: var(--console-ink-secondary);
@@ -815,6 +830,7 @@ const hasProgress = computed(
     grid-template-columns: minmax(0, 1fr);
   }
   .managed-device-list {
+    max-height: 38dvh;
     position: static;
   }
 }

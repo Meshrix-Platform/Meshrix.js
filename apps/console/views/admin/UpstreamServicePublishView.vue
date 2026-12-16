@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../../components/ConsolePageHeader.vue";
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, resolveComponent, watch } from "vue";
 import { usePageRefreshHandler } from "@meshrix/ui-console/page-refresh";
 import ConsoleEmptyState from "../../components/ConsoleEmptyState.vue";
@@ -671,6 +672,10 @@ usePageRefreshHandler(
 
 <template>
   <section class="upstream-publish-layout">
+    <ConsolePageHeader
+      page="upstreamServicePublish"
+      :title="selectedServiceId ? consoleMessages[currentConsoleLocale].pageLayout.manageService : undefined"
+    />
     <ConsoleInlineAlert v-if="error" tone="danger">{{ error }}</ConsoleInlineAlert>
     <ConsoleInlineAlert v-if="status" :tone="healthResult && healthResult.ok !== true ? 'danger' : 'success'">{{ status }}</ConsoleInlineAlert>
 
@@ -768,8 +773,8 @@ usePageRefreshHandler(
     />
 
     <section class="published-service-list" :aria-label="publishListMessages.title">
-      <template v-if="publishedServices.length">
-        <h2 class="published-service-list-title">{{ publishListMessages.title }}</h2>
+      <details v-if="publishedServices.length" class="console-disclosure">
+        <summary class="published-service-list-title">{{ publishListMessages.title }} · {{ publishedServices.length }}</summary>
         <ul class="published-service-rows">
           <li
             v-for="service in publishedServices"
@@ -791,9 +796,10 @@ usePageRefreshHandler(
             </button>
           </li>
         </ul>
-      </template>
+      </details>
       <ConsoleEmptyState
         v-else
+        class="publish-start"
         compact
         :title="publishListMessages.emptyTitle"
         :description="publishListMessages.emptyDescription"
@@ -831,12 +837,10 @@ usePageRefreshHandler(
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  height: 100%;
   min-width: 0;
 }
 .publish-grid {
-  flex: 1;
-  min-height: 0;
+  min-width: 0;
 }
 
 .publish-grid > * {
@@ -991,10 +995,20 @@ usePageRefreshHandler(
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  max-height: 30vh;
-  overflow-y: auto;
-  border-bottom: 1px solid var(--console-rule);
-  padding: 0 0 var(--space-5);
+  min-width: 0;
+}
+.publish-start.console-empty-state.is-compact {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  text-align: left;
+  gap: var(--space-2) var(--space-4);
+  padding: 0;
+}
+.publish-start :deep(.console-empty-state-title) { font-size: var(--text-base); }
+.publish-start :deep(.console-empty-state-description) { flex: 1 1 18rem; max-width: none; }
+.publish-start :deep(.console-empty-state-actions) { margin-top: 0; }
+.publish-start :deep(.published-service-create-action) { font-size: var(--text-base);
 }
 .published-service-list-title {
   margin: 0;
@@ -1002,6 +1016,8 @@ usePageRefreshHandler(
   color: var(--console-ink-secondary);
 }
 .published-service-rows {
+  max-height: 30vh;
+  overflow: auto;
   list-style: none;
   margin: 0;
   padding: 0;

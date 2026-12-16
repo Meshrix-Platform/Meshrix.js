@@ -74,14 +74,14 @@
 
 .module-panel,
 .mount-config-item {
-  min-width: 0;
-  border: 1px solid var(--console-rule);
-  border-radius: var(--radius-xl);
-  background: var(--bg-surface);
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--console-rule);
+  background: transparent;
 }
 
 .mount-config-item {
-  padding: var(--space-4);
+  padding-block: var(--space-4);
   display: grid;
   gap: var(--space-3);
   align-content: start;
@@ -93,12 +93,19 @@
   margin-top: var(--space-1);
 }
 
+@container console-content (min-width: 740px) {
+  .gateway-channel-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+  .gateway-channel-controls .mount-config-actions { grid-column: 1 / -1; }
+}
+
 .mount-config-actions {
   justify-content: flex-end;
 }
 
 .module-panel {
-  padding: var(--space-3-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);

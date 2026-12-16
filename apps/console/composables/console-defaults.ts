@@ -76,14 +76,14 @@ export const moduleGroupDefinitions: any[] = [
 ];
 
 export const adminViewTitleMap: Partial<Record<AdminView, string>> = {
-  jobs: "工作队列",
-  logs: "日志记录",
+  jobs: "任务队列",
+  logs: "运行日志",
   tools: "工具列表",
   toolList: "工具列表",
-  toolGovernance: "工具治理",
-  toolStats: "工具统计",
-  operationPermission: "工具权限",
-  opsMonitor: "运维监控",
+  toolGovernance: "策略验证",
+  toolStats: "调用统计",
+  operationPermission: "工具授权",
+  opsMonitor: "运行监控",
   strategyManagement: "策略管理",
   tagManagement: "标签管理",
   versionRelease: "版本发布",
@@ -95,7 +95,7 @@ export const adminViewTitleMap: Partial<Record<AdminView, string>> = {
 
 export const viewTitleMap: Record<AppView, string> = {
   dashboard: "工作台",
-  approval: "审批流",
+  approval: "审批",
   workspaces: "工作空间",
   admin: "管理",
 };

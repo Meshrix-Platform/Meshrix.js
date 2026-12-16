@@ -32,6 +32,7 @@ function handleAnchorClick(event: MouseEvent) {
     class="side-link"
     :class="{ active: props.active, 'side-link-subtle': props.subtle }"
     :href="props.href"
+    :title="label"
     :aria-label="label"
     :aria-current="props.active ? 'page' : undefined"
     @click="handleAnchorClick"
@@ -59,7 +60,6 @@ a.side-link {
   appearance: none;
   border: none;
   cursor: pointer;
-  font: inherit;
   text-align: left;
   text-decoration: none;
   width: 100%;

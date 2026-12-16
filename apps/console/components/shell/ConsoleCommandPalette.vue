@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useApiKeyDistributionAvailability } from "../../composables/console-api-key-distribution-availability";
 import { ADMIN_ROUTE_REGISTRY } from "../../router/admin-route-registry.ts";
 import { isAdminPluginConsoleEntry } from "../../router/plugin-console-routes";
 import {
@@ -33,6 +34,7 @@ const {
   consoleState,
 } = useServerConsoleShellContext().runtime;
 
+const { eligible: issuerEligible } = useApiKeyDistributionAvailability();
 const { paletteOpen, query, activeIndex } = useConsoleCommandPalette();
 
 const inputRef = ref<HTMLInputElement | null>(null);
@@ -70,18 +72,9 @@ const items = computed<ConsoleCommandPaletteItem[]>(() => {
       activate: () => switchView("workspaces"),
     });
   }
-  if (canAccessAdminView("operationPermission")) {
-    list.push({
-      id: "operationPermission",
-      label: messages.nav.operationPermission,
-      sectionLabel: primaryLabel,
-      keywords: ["operation", "permission", "operation-permission"],
-      activate: () => openAdmin("operationPermission"),
-    });
-  }
 
   for (const entry of ADMIN_ROUTE_REGISTRY) {
-    if (entry.section === "primary" || !canAccessAdminView(entry.viewKey)) {
+    if (!canAccessAdminView(entry.viewKey) || (entry.viewKey === "apiKeyDistribution" && !issuerEligible.value)) {
       continue;
     }
     list.push({
@@ -93,6 +86,25 @@ const items = computed<ConsoleCommandPaletteItem[]>(() => {
     });
   }
 
+  if (canAccessAdminView("operationPermission")) {
+    list.push({
+      id: "rolesAndTeams",
+      label: messages.nav.rolesAndTeams,
+      sectionLabel: messages.nav.organization,
+      keywords: ["roles", "teams", "governance"],
+      activate: () => openAdmin("operationPermission", { "op.section": "governance" }),
+    });
+    if (!canAccessAdminView("toolGovernance")) {
+      list.push({
+        id: "toolGovernance",
+        label: messages.nav.toolGovernance,
+        sectionLabel: messages.nav.permission,
+        keywords: ["policy", "preview", "verify"],
+        activate: () => openAdmin("operationPermission", { "op.section": "verify" }),
+      });
+    }
+  }
+
   const pluginEntries = consoleState.value?.features?.plugins?.consoleEntries || [];
   for (const entry of pluginEntries) {
     if (!isAdminPluginConsoleEntry(entry) || !canAccessAdminView(entry.viewKey)) {
@@ -101,7 +113,7 @@ const items = computed<ConsoleCommandPaletteItem[]>(() => {
     list.push({
       id: `plugin:${entry.id}`,
       label: entry.label || entry.id,
-      sectionLabel: "Plugins",
+      sectionLabel: messages.nav.service,
       keywords: [entry.viewKey, entry.routePath || ""],
       activate: () => openAdmin(entry.viewKey),
     });
@@ -110,9 +122,16 @@ const items = computed<ConsoleCommandPaletteItem[]>(() => {
   return list;
 });
 
-const filteredItems = computed(() => filterConsoleCommandPaletteItems(items.value, query.value));
-
-const groupedItems = computed(() => groupConsoleCommandPaletteItems(filteredItems.value));
+const groupedItems = computed(() => {
+  const matches = filterConsoleCommandPaletteItems(items.value, query.value);
+  const nav = msg.value.nav;
+  const order = [nav.service, nav.permission, nav.organization, nav.operations, nav.system, nav.version];
+  return groupConsoleCommandPaletteItems(matches).sort(
+    (a, b) => order.indexOf(a.sectionLabel) - order.indexOf(b.sectionLabel),
+  );
+});
+// Arrow keys and Enter follow the visible groups, independent of route registration order.
+const filteredItems = computed(() => groupedItems.value.flatMap(group => group.items));
 
 watch(filteredItems, () => {
   activeIndex.value = 0;

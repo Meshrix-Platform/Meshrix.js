@@ -357,9 +357,9 @@ defineExpose({ focusFirstInvalid });
 
 <template>
   <section class="publish-form">
-    <MeshrixTabs v-model="activeTab" :tabs="formTabs" size="small" aria-label="Service editor sections" />
+    <MeshrixTabs v-model="activeTab" :tabs="formTabs" scrollable size="small" aria-label="Service editor sections" />
 
-    <div v-if="activeTab === 'basic'" class="tab-content" role="tabpanel" aria-label="Service information settings">
+    <div v-if="activeTab === 'basic'" class="tab-content publish-basic-fields" role="tabpanel" aria-label="Service information settings">
       <div class="form-field">
         <div class="field-label-row">
           <label for="upstream-service-protocol">Protocol</label>
@@ -718,7 +718,7 @@ defineExpose({ focusFirstInvalid });
       />
     </div>
 
-    <div class="form-actions">
+    <div class="form-actions horizontal-action-group">
       <button class="table-action" type="button" :disabled="loading" @click="emit('save')">Save</button>
       <button class="table-action primary" type="button" :disabled="loading || (!selectedServiceId && !form.serviceKey) || (form.credentialMode === 'saved' && !form.references?.length)" @click="emit('publish')">
         {{ selectedServiceId ? 'Update' : 'Publish' }}
@@ -733,17 +733,30 @@ defineExpose({ focusFirstInvalid });
 <style scoped>
 .publish-form {
   min-width: 0;
+  max-width: 100%;
   padding: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  overflow-y: auto;
 }
 .tab-content {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
+}
+@container console-content (min-width: 680px) {
+  .publish-form .publish-basic-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-6);
+    align-items: start;
+  }
+  .publish-basic-fields > :not(.form-field),
+  .publish-basic-fields .network-access-setting,
+  .publish-form .form-field:has(#upstream-service-description) {
+    grid-column: 1 / -1;
+  }
 }
 .mcp-fields {
   display: grid;
@@ -856,9 +869,9 @@ defineExpose({ focusFirstInvalid });
 }
 .form-field input,
 .form-field select {
-  padding: 0.4rem 0.5rem;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--console-rule);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-md);
   font-size: var(--text-lg);
   min-height: 38px;
   width: 100%;
@@ -952,6 +965,7 @@ defineExpose({ focusFirstInvalid });
 }
 .form-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.5rem;
   margin-top: auto;

@@ -108,9 +108,7 @@ const RouterLink: any = resolveComponent("RouterLink");
 <style scoped>
 .permission-config-empty {
   margin: 0;
-  padding: var(--space-3);
-  border: 1px dashed var(--console-rule);
-  border-radius: var(--radius-md);
+  padding-block: var(--space-2);
   color: var(--console-ink-secondary);
   font-size: var(--text-base);
 }

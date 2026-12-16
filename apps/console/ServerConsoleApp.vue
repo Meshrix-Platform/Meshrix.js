@@ -52,7 +52,13 @@ const localizedErrorTitle = computed(() => localizeConsoleText(String(shellMessa
 const localizedError = computed(() => localizeConsoleText(String(unref(error) || ""), locale.value));
 const isLoginRoute = computed(() => route.path === "/login");
 const isPublicRoute = computed(() => !!route.meta?.public);
-const showPageDirectory = computed(() => isAuthenticated.value && !!activeSideNavDirectory.value && !isLoginRoute.value);
+const showPageDirectory = computed(() => {
+  if (!isAuthenticated.value || isLoginRoute.value) return false;
+  if (activeSideNavDirectory.value === "approval") {
+    return shell.approvals.approvalFlowConsole.operationPermissionPendingOperations.value.length > 0;
+  }
+  return activeSideNavDirectory.value === "workspaces" && shell.workspaces.workspacesConsole.workspaces.value.length > 0;
+});
 const canRenderPrivateRoute = computed(() => isAuthenticated.value && canAccessRouteMeta(route.meta));
 // Authenticated cold boot: the route view renders nothing until consoleState
 // lands, so show a skeleton to keep loading distinguishable from broken.

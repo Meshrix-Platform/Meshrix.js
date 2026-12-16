@@ -30,9 +30,8 @@ withDefaults(defineProps<{
 
 <style scoped>
 .config-fold-card {
-  border: 1px solid var(--console-rule);
-  border-radius: var(--radius-md);
-  overflow: hidden;
+  border-top: 1px solid var(--console-rule);
+  min-width: 0;
 }
 
 .config-fold-card + .config-fold-card {
@@ -44,8 +43,8 @@ withDefaults(defineProps<{
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-2-5) var(--space-3-5);
-  background: var(--console-frame);
+  padding-block: var(--space-3);
+  background: transparent;
   cursor: pointer;
   list-style: none;
   user-select: none;
@@ -82,11 +81,10 @@ details[open] .config-fold-chevron {
 }
 
 .config-fold-body {
-  padding: var(--space-4);
+  padding-block: var(--space-3);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  border-top: 1px solid var(--console-rule);
 }
 
 @media (prefers-reduced-motion: reduce) {

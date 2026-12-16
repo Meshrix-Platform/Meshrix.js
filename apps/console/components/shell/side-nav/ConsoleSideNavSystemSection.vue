@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useConsoleSideNavContext } from "../../../composables/consoleSideNavContext";
+import ConsoleSideNavGroup from "./ConsoleSideNavGroup.vue";
 import ConsoleSideNavLink from "./ConsoleSideNavLink.vue";
 
 defineOptions({ name: "ConsoleSideNavSystemSection" });
@@ -15,14 +16,16 @@ const {
 const showSystemSection = computed(() =>
   canAccessAdminView("storage") ||
   canAccessAdminView("modules") ||
-  canAccessAdminView("strategyManagement") ||
-  canAccessAdminView("logs")
+  canAccessAdminView("strategyManagement")
 );
 </script>
 
 <template>
-  <section v-if="showSystemSection" class="side-nav-section" :aria-label="msg.nav.system">
-    <p class="side-nav-section-title">{{ msg.nav.system }}</p>
+  <ConsoleSideNavGroup
+    v-if="showSystemSection"
+    group="system"
+    :label="msg.nav.system"
+  >
     <ConsoleSideNavLink
       v-if="canAccessAdminView('storage')"
       :active="activeRouteView === 'admin' && activeRouteAdminView === 'storage'"
@@ -47,13 +50,5 @@ const showSystemSection = computed(() =>
       subtle
       @activate="openAdmin('strategyManagement')"
     />
-    <ConsoleSideNavLink
-      v-if="canAccessAdminView('logs')"
-      :active="activeRouteView === 'admin' && activeRouteAdminView === 'logs'"
-      :label="msg.nav.logs"
-      href="#/admin/logs"
-      subtle
-      @activate="openAdmin('logs')"
-    />
-  </section>
+  </ConsoleSideNavGroup>
 </template>

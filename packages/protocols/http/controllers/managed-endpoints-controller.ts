@@ -306,8 +306,9 @@ export function createManagedEndpointsController({
 
     handleTaskEvents: (args: Record<string, any>) => handle(async ({ input, response, authSession, taskId, signal }) => {
       const actor = await actorFromSession(authSession);
+      const { taskId: selectedId, ...query } = input;
       sendJson(response, 200, await managedEndpointService.taskEvents(
-        actor, input.taskId ?? taskId, input, { signal }
+        actor, selectedId ?? taskId, query, { signal }
       ));
     }, args),
 

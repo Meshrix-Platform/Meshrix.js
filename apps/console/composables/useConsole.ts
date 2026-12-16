@@ -86,7 +86,7 @@ export interface ConsoleController {
   isAuthenticated: ComputedRef<boolean>;
   isBusy: (key: string) => boolean;
   isBusyPrefix: (prefix: string) => boolean;
-  openAdmin: (view?: string) => Promise<boolean>;
+  openAdmin: (view?: string, query?: Record<string, string>) => Promise<boolean>;
   openDrawer: (tab?: string) => void;
   refreshState: (options?: RefreshStateOptions) => Promise<void>;
   serverAvailable: Ref<boolean>;
@@ -308,7 +308,7 @@ export function useConsole() : any {
     return policyFirstAccessibleRoutePath(accessSubject(), activeConsoleFeatureIds.value);
   }
 
-  async function openAdmin(view: any = "storage") : Promise<any> {
+  async function openAdmin(view: any = "storage", query?: Record<string, string>) : Promise<any> {
     const nextView: any = String(view || "storage");
     if (!canAccessAdminView(nextView)) {
       await router.push(firstAccessibleRoutePath());
@@ -316,7 +316,8 @@ export function useConsole() : any {
     }
     adminView.value = nextView;
     const pluginEntry: any = pluginConsoleEntry(nextView, true);
-    await router.push(pluginEntry?.routePath || "/admin/" + adminSectionToSlug(nextView));
+    const path = pluginEntry?.routePath || "/admin/" + adminSectionToSlug(nextView);
+    await router.push(query ? { path, query } : path);
     return true;
   }
 

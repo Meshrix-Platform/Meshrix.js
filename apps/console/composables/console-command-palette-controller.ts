@@ -17,8 +17,8 @@ export function resolveAdminSectionLabel(section: string, messages: ConsoleNavMe
   switch (section) {
     case "service":
       return messages.nav.service;
-    case "tools":
-      return messages.nav.tools;
+    case "organization":
+      return messages.nav.organization;
     case "permission":
       return messages.nav.permission;
     case "model":

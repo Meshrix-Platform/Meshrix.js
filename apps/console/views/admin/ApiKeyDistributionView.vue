@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConsolePageHeader from "../../components/ConsolePageHeader.vue";
 import { Check } from "@element-plus/icons-vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, resolveComponent, watch } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
@@ -245,9 +246,8 @@ usePageRefreshHandler(
 
 <template>
   <section class="api-key-distribution-layout">
-    <header class="section-header api-key-distribution-header">
-      <div>
-        <h2>{{ t("创建 MCP 连接", "Create an MCP connection") }}</h2>
+    <ConsolePageHeader page="apiKeyDistribution" class="api-key-distribution-header" :title="t('创建 MCP 连接', 'Create an MCP connection')">
+      <template #description>
         <p>{{ t("选择连接指引、需要的能力和使用范围。连接指引只帮助配置客户端，不会限制密钥受众；只有明确选择客户端受众限制时才会写入授权策略。", "Choose connection guidance, the access it needs, and its resource scope. The guide only helps configure a client and does not restrict key audience; an audience restriction is added only when you explicitly select one.") }}</p>
         <p class="journey-disambiguation" data-testid="journey-disambiguation">
           {{ msg.journey.clientKeyDecision }}
@@ -255,8 +255,8 @@ usePageRefreshHandler(
             {{ msg.journey.toolTokenLink }}
           </RouterLink>
         </p>
-      </div>
-    </header>
+      </template>
+    </ConsolePageHeader>
 
     <ConsoleInlineAlert v-if="error" tone="danger">{{ error }}</ConsoleInlineAlert>
     <ConsoleInlineAlert v-if="status" tone="success">{{ status }}</ConsoleInlineAlert>

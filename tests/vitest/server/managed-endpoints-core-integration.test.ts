@@ -636,6 +636,22 @@ describe("managed endpoint core integration", () => {
     const continued = await env.service.taskEvents(actor, assignment.taskId, { after: 1 });
     expect(continued.events.map((event: any) => event.seq)).toEqual([2, 10]);
 
+    const controller = createManagedEndpointsController({
+      managedEndpointService: env.service,
+      actorFromSession: managedActorFromSession
+    });
+    const timeline = await controllerResponse(controller.handleTaskEvents, {
+      authSession: session,
+      input: { taskId: assignment.taskId, after: 1, wait: 0 }
+    });
+    expect(timeline.status).toBe(200);
+    expect(timeline.body.events.map((event: any) => event.seq)).toEqual([2, 10]);
+    const invalid = await controllerResponse(controller.handleTaskEvents, {
+      authSession: session,
+      input: { taskId: assignment.taskId, after: 1, unexpected: true }
+    });
+    expect(invalid.status).toBe(400);
+
     await expect(env.service.submitTask(actor, {
       ...request, requestId: "req-core-integration-ws-0002", workspaceId: "repo.missing"
     })).rejects.toMatchObject({ code: "managed_workspace_unavailable" });

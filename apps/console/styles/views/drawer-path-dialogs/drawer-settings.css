@@ -5,28 +5,6 @@
   background: var(--backdrop);
 }
 
-.config-drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  z-index: var(--z-sidebar);
-  height: 100vh;
-  width: min(var(--config-drawer-width, 440px), calc(100vw - 16px));
-  max-width: calc(100vw - 16px);
-  padding: var(--space-5);
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  gap: var(--space-4);
-  border-radius: 0;
-  border-inline-start: 1px solid var(--console-rule);
-  transform: translateX(104%);
-  transition: transform var(--dur-base) var(--ease-std);
-}
-
-.config-drawer.open {
-  transform: translateX(0);
-}
-
 .drawer-header,
 .drawer-tabs,
 .drawer-panel,
