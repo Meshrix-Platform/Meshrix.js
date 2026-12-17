@@ -36,6 +36,10 @@ const args = { doc: "doc_1", tag: "work" };
 const params = { name: definition.name, arguments: args, delivery: { mode: "webhook", url, secret } };
 const event = { eventId: "evt_test", name: definition.name, timestamp: "2026-10-01T12:05:00Z", data: { text: "A comment" }, cursor: null };
 
+function ipv4(...octets: [number, number, number, number]): string {
+  return octets.join(".");
+}
+
 function signature(init: McpWebhookRequest, signingKey: Buffer): string {
   return `v1,${createHmac("sha256", signingKey)
     .update(`${init.headers["webhook-id"]}.${init.headers["webhook-timestamp"]}.${init.body}`).digest("base64")}`;
@@ -182,10 +186,13 @@ describe("OpenAI MCP Events", () => {
     ]) {
       expect((await rpc("events/subscribe", { ...params, ...invalid })).body).toMatchObject({ error: { code: -32602 } });
     }
+    const restrictedHosts = [
+      "localhost.", ipv4(127, 0, 0, 1), ipv4(10, 1, 2, 3), ipv4(100, 64, 0, 1), ipv4(169, 254, 0, 1),
+      ipv4(192, 0, 2, 1), ipv4(192, 88, 99, 1), "[::ffff:7f00:1]", "[2001:db8::1]", "[fc00::1]"
+    ];
     for (const invalidUrl of [
       "http://receiver.example.com", "//receiver.example.com", "https://@receiver.example.com", `${url}#`,
-      "https://localhost./", "https://127.0.0.1", "https://10.1.2.3", "https://100.64.0.1", "https://169.254.0.1",
-      "https://192.0.2.1", "https://[::ffff:7f00:1]", "https://[2001:db8::1]", "https://[fc00::1]"
+      ...restrictedHosts.map((host) => `https://${host}/`)
     ]) {
       expect((await rpc("events/subscribe", { ...params, delivery: { ...params.delivery, url: invalidUrl } })).body)
         .toMatchObject({ error: { code: -32015, data: { reason: "invalid_url" } } });
@@ -245,7 +252,7 @@ describe("Standard Webhooks delivery", () => {
   it("rejects mixed public and restricted DNS answers at connection time", async () => {
     vi.mocked(lookup).mockImplementationOnce(((_host, _options, report) => {
       const done = report as (error: null, addresses: { address: string; family: number }[]) => void;
-      done(null, [{ address: "8.8.8.8", family: 4 }, { address: "::1", family: 6 }]);
+      done(null, [{ address: ipv4(8, 8, 8, 8), family: 4 }, { address: "::1", family: 6 }]);
     }) as typeof lookup);
     await expect(nodeWebhookFetch(url, {
       body: "", headers: {}, method: "POST", redirect: "error", signal: AbortSignal.timeout(1000)

@@ -28,8 +28,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { isInternalSourcePackagePath } from "../tools/server-scripts/lib/source-package-contract.ts";
-import { scanPublicArtifactFiles } from "../tools/server-scripts/lib/public-artifact-boundary.ts";
-import { packageIncludedMismatches } from "../tools/scripts/package-layout-verification.ts";
+import { packageIncludedMismatches, scanReleasePackageLayouts } from "../tools/scripts/package-layout-verification.ts";
+import { ReleaseSetPublicationError } from "../tools/server-scripts/publish-release-set.ts";
 import {
   REQUIRED_REPORT_REDUCERS,
   requiredReportSpec
@@ -806,7 +806,8 @@ if (stale.length === 0 && duplicateDeclarations.length === 0) {
 
 // ── Check 7b: npm package must include directly referenced script sources ───
 console.log("7b. Checking npm package script source closure...");
-const npmPackCachePath: any = await fs.mkdtemp(path.join(os.tmpdir(), "meshrix-npm-pack-cache-"));
+const packScratch = await fs.mkdtemp(path.join(os.tmpdir(), "meshrix-npm-pack-"));
+const npmPackCachePath = path.join(packScratch, "npm-cache");
 const npmPackSpawnOptions: Readonly<Record<string, any>> = Object.freeze({
   cwd: repoRoot,
   encoding: "utf8",
@@ -863,7 +864,7 @@ function parseNpmPackFiles(packOutputText: any = "", source: any = "npm pack") :
 function assertNoInternalPackFiles(packRecords: any = [], source: any = "npm pack") : any {
   for (const record of packRecords) {
     for (const file of record.files || []) {
-      const packedPath: any = normalizePackPath(file.path);
+      const packedPath: any = normalizePackPath(typeof file === "string" ? file : file.path);
       if (FORBIDDEN_PACKAGED_INTERNAL_PATH_PATTERN.test(packedPath) || isInternalSourcePackagePath(packedPath)) {
         packagePackFindings.push({
           source: `${record.name || source}:${packedPath}`,
@@ -875,76 +876,12 @@ function assertNoInternalPackFiles(packRecords: any = [], source: any = "npm pac
   }
 }
 
-const packResult: any = spawnSync(npmInvocation.command, npmCliArgs(npmInvocation, ["pack", "--dry-run", "--json", "--ignore-scripts", "--silent"]), {
-  ...npmPackSpawnOptions
-});
-if (packResult.status !== 0) {
-  packagePackFindings.push({
-    source: "npm pack --dry-run --json",
-    kind: "npm-pack-dry-run-failed",
-    detail: String(packResult.stderr || packResult.stdout || "npm pack failed").slice(-500)
-  });
-} else {
-  let packedFiles: any = new Set<any>();
-  const packOutput: any = parseNpmPackFiles(packResult.stdout, "npm pack --dry-run --json");
-  assertNoInternalPackFiles(packOutput, "root npm pack");
-  packedFiles = new Set<any>((packOutput[0]?.files || []).map((file?: any) : any => normalizePackPath(file.path)));
+function checkRootPackSources(packedFiles: Set<string>) {
   for (const mismatch of packageIncludedMismatches(repoLayoutRegistry.entries, packedFiles)) {
     packagePackFindings.push({
       source: mismatch.name,
       kind: "repo-layout-package-inclusion-mismatch",
       detail: `declared=${mismatch.declaredPackageIncluded} actual=${mismatch.actualPackageIncluded}`
-    });
-  }
-  const bundledDependencyNames: any[] =
-    packageJson.bundleDependencies || packageJson.bundledDependencies || [];
-  // npm packs the production-dependency closure of declared bundles: a registry
-  // dependency owned by a bundled workspace package lands under node_modules/
-  // in the tarball and is legitimate bundled content, not undeclared artifact
-  // metadata. Peer dependencies are excluded — consumers provide them.
-  const workspacePackageDirs: any = new Map<string, string>();
-  for (const workspaceEntry of packageJson.workspaces || []) {
-    const workspaceRoot: any = path.join(repoRoot, workspaceEntry);
-    const candidateDirs: any = workspaceEntry.endsWith("/*")
-      ? (await fs.readdir(path.dirname(workspaceRoot), { withFileTypes: true }))
-          .filter((entry?: any) : any => entry.isDirectory())
-          .map((entry?: any) : any => path.join(path.dirname(workspaceRoot), entry.name))
-      : [workspaceRoot];
-    for (const candidateDir of candidateDirs) {
-      try {
-        const manifest: any = JSON.parse(
-          await fs.readFile(path.join(candidateDir, "package.json"), "utf8")
-        );
-        if (manifest?.name) workspacePackageDirs.set(manifest.name, candidateDir);
-      } catch {
-        // A workspace glob may match directories without a package manifest.
-      }
-    }
-  }
-  const allowedBundledDependencyPaths: any = new Set<string>(
-    bundledDependencyNames.map((name?: any) : any => `node_modules/${name}`)
-  );
-  for (const bundledName of bundledDependencyNames) {
-    const bundledDir: any = workspacePackageDirs.get(bundledName);
-    if (!bundledDir) continue;
-    const bundledManifest: any = JSON.parse(
-      await fs.readFile(path.join(bundledDir, "package.json"), "utf8")
-    );
-    for (const dependencyName of Object.keys(bundledManifest?.dependencies || {})) {
-      allowedBundledDependencyPaths.add(`node_modules/${dependencyName}`);
-    }
-  }
-  const artifactBoundary: any = await scanPublicArtifactFiles(repoRoot, [...packedFiles], {
-    localNeedles: [repoRoot],
-    allowedGeneratedOutputSegments: ["dist"],
-    allowedGeneratedOutputPrefixes: ["build/dist", "build/usage-skills"],
-    allowedBundledDependencyPaths: [...allowedBundledDependencyPaths]
-  });
-  for (const finding of artifactBoundary.findings) {
-    packagePackFindings.push({
-      source: finding.relativePath,
-      kind: `public-artifact-${finding.ruleId}`,
-      detail: finding.line ? `line ${finding.line}` : "packaged file boundary violation"
     });
   }
   const requiredPackSources: any = new Set<any>(["package.json", ".gitignore"]);
@@ -970,10 +907,32 @@ if (packResult.status !== 0) {
     }
   }
 }
-const workspacePackResult: any = spawnSync(npmInvocation.command, npmCliArgs(npmInvocation, ["pack", "--dry-run", "--json", "--workspaces", "--ignore-scripts", "--silent"]), {
-  ...npmPackSpawnOptions
-});
-await fs.rm(npmPackCachePath, { recursive: true, force: true }).catch(() : any => {});
+const workspacePackResult = spawnSync(npmInvocation.command, npmCliArgs(npmInvocation, [
+  "pack", "--dry-run", "--json", "--workspaces", "--ignore-scripts", "--silent", "--offline"
+]), npmPackSpawnOptions);
+try {
+  const layouts = await scanReleasePackageLayouts(repoRoot, packScratch);
+  assertNoInternalPackFiles(layouts, "prepared npm release");
+  for (const { name, integrity, root, files, scan } of layouts) {
+    if (root) checkRootPackSources(new Set(files));
+    for (const finding of scan.findings) {
+      packagePackFindings.push({
+        source: `${name}:${finding.relativePath}`,
+        kind: `public-artifact-${finding.ruleId}`,
+        detail: finding.line ? `line ${finding.line}` : "packaged file boundary violation"
+      });
+    }
+    console.log(`   ${name}: ${files.length} prepared files, ${scan.summary.scannedTextFileCount} text files scanned (${integrity})`);
+  }
+} catch (error) {
+  packagePackFindings.push({
+    source: "prepared npm release",
+    kind: "npm-release-pack-verification-failed",
+    detail: error instanceof ReleaseSetPublicationError ? error.code : "could not inspect the prepared package files"
+  });
+} finally {
+  await fs.rm(packScratch, { recursive: true, force: true });
+}
 if (workspacePackResult.status !== 0) {
   packagePackFindings.push({
     source: "npm pack --dry-run --json --workspaces",
