@@ -3,7 +3,7 @@
 // importing each other.
 
 export const MANAGED_QUEUE_DEFINITION_PREFIX = "meshrix.managed-endpoint.tasks";
-export const MANAGED_WORKER_POLL_MAX_WAIT_MS = 60_000;
+export { MANAGED_WORKER_POLL_MAX_WAIT_MS } from "@meshrix/contracts/managed-endpoints";
 
 export function managedError(code: string, message: string, statusCode = 400): never {
   throw Object.assign(new Error(message), { code, statusCode });

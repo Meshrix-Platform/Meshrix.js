@@ -317,6 +317,9 @@ async function installConsumer({ record, base, typeTools, vueTools, onStage = ()
   assert.deepEqual(Object.keys(JSON.parse(await fs.readFile(path.join(consumerDirectory, "package.json"), "utf8")).dependencies), [record.name]);
 
   const runtimeSpecifiers: string[] = packageRuntimeSpecifiers(installedManifest);
+  // The CLI package keeps legacy subpaths open instead of declaring an exports map.
+  const pollEntry = "meshrix.js/worker/poll.js";
+  if (record.root) runtimeSpecifiers.push(pollEntry);
   const runtimeProbePath: any = path.join(consumerDirectory, "meshrix-runtime-exports.mjs");
   {
     onStage("runtime_exports");
@@ -325,6 +328,7 @@ async function installConsumer({ record, base, typeTools, vueTools, onStage = ()
   }
 
   const typeSpecifiers: string[] = packageTypeSpecifiers(installedManifest);
+  if (record.root) typeSpecifiers.push(pollEntry);
   if (typeSpecifiers.length > 0) {
     onStage("package_types");
     const imports: any = typeSpecifiers.map((specifier?: any, index?: any) : any => `import type * as PublicEntry${index} from ${JSON.stringify(specifier)};`).join("\n");

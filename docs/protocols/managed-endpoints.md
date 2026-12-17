@@ -16,6 +16,28 @@ downstream that adopts the same protocol revision. Neither implementation
 may drift the contract; a semantic change lands here first, under a new
 protocol revision, before either implementation ships it.
 
+## Stateless poll request validation
+
+Use `parseManagedPollRequest` to validate a managed worker poll request:
+
+```ts
+import { parseManagedPollRequest, type ManagedPollPolicy } from "meshrix.js/worker/poll.js";
+
+const policy: ManagedPollPolicy = { maxBatchSize: 8, nullAsMissing: true };
+const poll = parseManagedPollRequest({ batchSize: 0 }, policy);
+```
+
+Supply the policy from trusted configuration, never from the request.
+The server uses the policy above internally. The transport schema still
+applies before this function. Missing fields default to one assignment,
+zero wait, a 30,000 ms lease and no acknowledgements. The policy can set
+`defaultBatchSize`, `defaultWaitMs` and `defaultLeaseTimeoutMs`, or reject
+explicit nulls with `nullAsMissing: false`. Acknowledgement IDs are returned
+unchanged. An invalid list or duplicate ID throws `managed_permission_invalid`;
+other invalid request fields, including malformed IDs, throw
+`managed_body_invalid` (`error.code`, `error.statusCode` 400). The parser
+does not authenticate, claim work or update device state.
+
 ## Roles and credential classes
 
 - **Member**: an authenticated organization actor (console session or scoped

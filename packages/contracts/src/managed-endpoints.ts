@@ -241,6 +241,42 @@ export function assertManagedInteger(value: unknown, field: string, min: number,
   return boundedInteger(value, field, "managed_body_invalid", { min, max });
 }
 
+export interface ManagedPollPolicy {
+  readonly maxBatchSize: number;
+  readonly nullAsMissing: boolean;
+  readonly defaultBatchSize?: number;
+  readonly defaultWaitMs?: number;
+  readonly defaultLeaseTimeoutMs?: number;
+}
+
+export interface ManagedPollRequest {
+  readonly batchSize: number;
+  readonly waitMs: number;
+  readonly leaseTimeoutMs: number;
+  readonly acknowledgedPermissionIds: string[];
+}
+
+export const MANAGED_WORKER_POLL_MAX_WAIT_MS = 60_000;
+
+export function parseManagedPollRequest(value: unknown, policy: ManagedPollPolicy): ManagedPollRequest {
+  const input = assertManagedFields(value, ["batchSize", "waitMs", "leaseTimeoutMs", "acknowledgedPermissionIds"]);
+  if (!Number.isSafeInteger(policy.maxBatchSize) || policy.maxBatchSize < 0) {
+    throw new RangeError("Invalid poll policy maxBatchSize.");
+  }
+  const field = (raw: unknown, fallback: unknown) =>
+    raw === undefined || (raw === null && policy.nullAsMissing) ? fallback : raw;
+  const batchSize = assertManagedInteger(field(input.batchSize, policy.defaultBatchSize ?? 1), "batchSize", 0, policy.maxBatchSize);
+  const waitMs = assertManagedInteger(field(input.waitMs, policy.defaultWaitMs ?? 0), "waitMs", 0, MANAGED_WORKER_POLL_MAX_WAIT_MS);
+  const leaseTimeoutMs = assertManagedInteger(field(input.leaseTimeoutMs, policy.defaultLeaseTimeoutMs ?? 30_000), "leaseTimeoutMs", 5_000, 300_000);
+  const ack = field(input.acknowledgedPermissionIds, []);
+  if (!Array.isArray(ack) || ack.length > 256 || new Set(ack).size !== ack.length) {
+    failure("managed_permission_invalid", "Managed permission acknowledgements are invalid.");
+  }
+  // Validate the trimmed form, but preserve the original identities for lookup and deduplication.
+  ack.forEach((id) => assertManagedId(id, "permissionId", MANAGED_REQUEST_ID_PATTERN));
+  return { batchSize, waitMs, leaseTimeoutMs, acknowledgedPermissionIds: ack };
+}
+
 export function assertManagedCapabilityIds(value: unknown): readonly string[] {
   return stringIdList(value, "allowedCapabilityIds", "managed_capability_set_invalid");
 }
