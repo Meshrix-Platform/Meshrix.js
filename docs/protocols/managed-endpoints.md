@@ -9,12 +9,11 @@ between an organization's Meshrix server and its managed endpoints — devices
 the organization owns and governs collectively, such as member workstations
 and shared test machines.
 
-Meshrix is one protocol with two implementations. The JavaScript
-implementation in this repository is the open-source upstream authority for
-the wire contract; the Go implementation is a fully independent private
-downstream that adopts the same protocol revision. Neither implementation
-may drift the contract; a semantic change lands here first, under a new
-protocol revision, before either implementation ships it.
+The JavaScript implementation in this repository is the open-source
+reference authority for the wire contract. Implementations that adopt the
+same protocol revision must not drift the contract; a semantic change
+lands here first, under a new protocol revision, before an implementation
+ships it.
 
 ## Stateless poll request validation
 
@@ -37,6 +36,34 @@ unchanged. An invalid list or duplicate ID throws `managed_permission_invalid`;
 other invalid request fields, including malformed IDs, throw
 `managed_body_invalid` (`error.code`, `error.statusCode` 400). The parser
 does not authenticate, claim work or update device state.
+
+## Stateless lease input validation
+
+Use `parseManagedLeaseInput` to validate the common lease tuple carried by
+worker start, event, permission and complete requests:
+
+```ts
+import { parseManagedLeaseInput, type ManagedLeasePolicy } from "meshrix.js/worker/lease.js";
+
+const policy: ManagedLeasePolicy = { extraFields: ["events"] };
+const lease = parseManagedLeaseInput({
+  taskId: "mtask_example",
+  leaseId: "lease-example",
+  leaseSeq: 1,
+  events: []
+}, policy);
+```
+
+The policy is trusted caller configuration, not request input. `extraFields`
+defaults to an empty list and names additional closed-object fields accepted
+alongside `taskId`, `leaseId` and `leaseSeq`. `taskIdPattern` defaults to the
+managed endpoint ID pattern; the lease ID pattern and the safe integer range
+`1..Number.MAX_SAFE_INTEGER` for `leaseSeq` remain fixed. Validation rejects
+unknown keys first, then applies the task ID, lease ID and lease sequence
+checks in that order. Invalid input throws `managed_body_invalid`
+(`error.code`, `error.statusCode` 400). The parser is stateless: it does not
+authenticate the worker, compare lease generations, inspect queue state or
+authorize an effect.
 
 ## Roles and credential classes
 
@@ -342,5 +369,4 @@ never from request fields.
 `MANAGED_ENDPOINT_PROTOCOL = "meshrix.managed-endpoint/1"`. Assignments
 carry the protocol tag; a worker receiving another revision refuses the
 assignment. Additive changes within a revision follow the closed-object
-rule; semantic changes require a new revision adopted by both
-implementations.
+rule; semantic changes require a new revision.

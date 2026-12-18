@@ -241,6 +241,25 @@ export function assertManagedInteger(value: unknown, field: string, min: number,
   return boundedInteger(value, field, "managed_body_invalid", { min, max });
 }
 
+export interface ManagedLeasePolicy {
+  readonly extraFields?: readonly string[];
+  readonly taskIdPattern?: RegExp;
+}
+
+export type ManagedLeaseInput = Record<string, unknown> & {
+  readonly taskId: string;
+  readonly leaseId: string;
+  readonly leaseSeq: number;
+};
+
+export function parseManagedLeaseInput(value: unknown, policy?: ManagedLeasePolicy): ManagedLeaseInput {
+  const input = assertManagedFields(value, ["taskId", "leaseId", "leaseSeq", ...(policy?.extraFields ?? [])]);
+  const taskId = assertManagedId(input.taskId, "taskId", policy?.taskIdPattern);
+  const leaseId = assertManagedId(input.leaseId, "leaseId", MANAGED_LEASE_ID_PATTERN);
+  const leaseSeq = assertManagedInteger(input.leaseSeq, "leaseSeq", 1, Number.MAX_SAFE_INTEGER);
+  return { ...input, taskId, leaseId, leaseSeq };
+}
+
 export interface ManagedPollPolicy {
   readonly maxBatchSize: number;
   readonly nullAsMissing: boolean;

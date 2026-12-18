@@ -16,6 +16,7 @@ import {
 import { createManagedEndpointsController } from "../../../packages/protocols/http/controllers/managed-endpoints-controller.ts";
 import { controlledManagedAuthority } from "./support/managed-authority-fixture.ts";
 import { parseManagedPollRequest, type ManagedPollPolicy } from "../../../worker/poll.js";
+import { parseManagedLeaseInput, type ManagedLeaseInput, type ManagedLeasePolicy } from "../../../worker/lease.js";
 
 // Neutral protocol fixtures only: managed-endpoint worker traffic is modelled
 // by in-process calls against the same service methods the HTTP worker routes
@@ -134,6 +135,43 @@ describe("managed endpoints", () => {
       invalid({ acknowledgedPermissionIds }, "managed_permission_invalid");
     }
     invalid({ acknowledgedPermissionIds: ["bad"] });
+  });
+
+  it("exposes a stateless lease parser with default and custom policies", () => {
+    const base = { taskId: "mtask_valid_01", leaseId: "lease-valid-01", leaseSeq: 1 };
+    expect(parseManagedLeaseInput(base)).toEqual(base);
+    expect(() => parseManagedLeaseInput({ ...base, extra: true })).toThrow(expect.objectContaining({ code: "managed_body_invalid" }));
+
+    const policy: ManagedLeasePolicy = {
+      extraFields: ["events", "prompt"],
+      taskIdPattern: /^TASK-[0-9]+$/u
+    };
+    const custom = { taskId: "TASK-42", leaseId: "lease-valid-02", leaseSeq: 2, events: [], prompt: { options: [] } };
+    const parsed: ManagedLeaseInput = parseManagedLeaseInput(custom, policy);
+    expect(parsed).toEqual(custom);
+    expect(parsed.taskId).toBe("TASK-42");
+    expect(() => parseManagedLeaseInput({
+      taskId: custom.taskId, leaseId: custom.leaseId, leaseSeq: custom.leaseSeq
+    })).toThrow(expect.objectContaining({
+      code: "managed_body_invalid", message: "Field taskId is invalid."
+    }));
+    expect(parseManagedLeaseInput({ ...base, events: [] }, { extraFields: ["events"] })).toMatchObject(base);
+  });
+
+  it("rejects malformed lease fields in contract order before any lease comparison", () => {
+    const valid = { taskId: "mtask_valid_01", leaseId: "lease-valid-01", leaseSeq: 1 };
+    const invalid = (body: unknown, message: string) =>
+      expect(() => parseManagedLeaseInput(body)).toThrow(expect.objectContaining({
+        code: "managed_body_invalid", statusCode: 400, message
+      }));
+
+    invalid({ ...valid, taskId: "BAD TASK", leaseId: "bad lease", leaseSeq: 0, unexpected: true },
+      "Field is not part of the managed endpoint contract: unexpected");
+    invalid({ ...valid, taskId: "BAD TASK", leaseId: "bad lease", leaseSeq: 0 }, "Field taskId is invalid.");
+    invalid({ ...valid, leaseId: "bad lease", leaseSeq: 0 }, "Field leaseId is invalid.");
+    invalid({ ...valid, leaseSeq: 0 }, "Field leaseSeq is not a bounded integer.");
+    invalid({ ...valid, leaseSeq: Number.MAX_SAFE_INTEGER + 1 }, "Field leaseSeq is not a bounded integer.");
+    expect(parseManagedLeaseInput({ ...valid, leaseSeq: Number.MAX_SAFE_INTEGER }).leaseSeq).toBe(Number.MAX_SAFE_INTEGER);
   });
 
   it("keeps service defaults and rejects malformed poll fields in order before queue recovery", async () => {

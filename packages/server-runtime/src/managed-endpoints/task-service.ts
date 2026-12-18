@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import {
-  MANAGED_ENDPOINT_PROTOCOL, MANAGED_LEASE_ID_PATTERN, MANAGED_REQUEST_ID_PATTERN,
+  MANAGED_ENDPOINT_PROTOCOL, MANAGED_REQUEST_ID_PATTERN,
   MANAGED_EVENT_MAX_COUNT, MANAGED_TASK_EVENTS_WAIT_MAX_MS,
   assertManagedTaskRequest, assertManagedTaskOutcome, assertManagedTaskStartResponse,
-  assertManagedTaskEventBatch, parseManagedPollRequest,
+  assertManagedTaskEventBatch, parseManagedLeaseInput, parseManagedPollRequest,
   assertManagedFields, assertManagedId, assertManagedInteger, assertManagedJson,
   type ManagedActor
 } from "@meshrix/contracts/managed-endpoints";
@@ -208,12 +208,7 @@ export function createManagedTaskService({
   }
 
   function leaseInput(raw: RecordValue, extra: string[] = []): RecordValue & { taskId: string; leaseId: string; leaseSeq: number } {
-    const input = assertManagedFields(raw, ["taskId", "leaseId", "leaseSeq", ...extra]);
-    return {
-      ...input, taskId: assertManagedId(input.taskId, "taskId"),
-      leaseId: assertManagedId(input.leaseId, "leaseId", MANAGED_LEASE_ID_PATTERN),
-      leaseSeq: assertManagedInteger(input.leaseSeq, "leaseSeq", 1, Number.MAX_SAFE_INTEGER)
-    };
+    return parseManagedLeaseInput(raw, { extraFields: extra });
   }
 
   async function leasedTask(device: RecordValue, input: RecordValue, allowTerminal = false) {

@@ -31,6 +31,7 @@ import { MemoryLockManager } from "../../../packages/foundation/src/concurrency/
 import { assertManagedEndpoint } from "../../../packages/contracts/src/managed-endpoints.ts";
 import { getOperationPermissionDatabasePath } from "../../../packages/capabilities/src/operation-permission-core/store.ts";
 import { createRecordingSinkStore } from "../../../packages/foundation/src/recording/recording-sink-store.ts";
+import { parseManagedLeaseInput, type ManagedLeasePolicy } from "../../../worker/lease.js";
 
 const operations = SERVER_API_OPERATIONS.filter((operation: any) => operation.id.startsWith("endpoints."));
 const submitOperation = operations.find((operation: any) => operation.id === "endpoints.tasks.submit")!;
@@ -295,6 +296,51 @@ describe("managed endpoint durable authority and canonical dispatch", () => {
       expect(result.body.assignments).toHaveLength(1);
       expect(result.body.assignments[0].leaseSeq).toBe(1);
       expect((await poll({})).body.assignments).toEqual(result.body.assignments);
+    });
+  });
+
+  it("imports the worker lease subpath and applies custom lease policy validation", () => {
+    const policy: ManagedLeasePolicy = { extraFields: ["events"], taskIdPattern: /^TASK-[0-9]+$/u };
+    const input = { taskId: "TASK-7", leaseId: "lease-valid-07", leaseSeq: 7, events: [] };
+    expect(parseManagedLeaseInput(input, policy)).toEqual(input);
+    expect(() => parseManagedLeaseInput({ ...input, unexpected: true }, policy)).toThrow(expect.objectContaining({
+      code: "managed_body_invalid", statusCode: 400, message: "Field is not part of the managed endpoint contract: unexpected"
+    }));
+    expect(() => parseManagedLeaseInput({ ...input, leaseSeq: 0 }, policy)).toThrow(expect.objectContaining({
+      code: "managed_body_invalid", statusCode: 400, message: "Field leaseSeq is not a bounded integer."
+    }));
+  });
+
+  it("keeps worker lease validation ahead of start and event mutations", async () => {
+    await withFixture(async (f) => {
+      const { input } = await f.enroll();
+      expect((await dispatchManagedHttp(f, "endpoints.tasks.submit", input)).status).toBe(202);
+      const claimed = await dispatchManagedHttp(f, "endpoints.worker.poll", { batchSize: 1 });
+      expect(claimed.status).toBe(200);
+      const assignment = claimed.body.assignments[0];
+      const base = lease(assignment);
+      for (const body of [
+        { ...base, taskId: "BAD TASK", leaseId: "bad lease", leaseSeq: 0, unexpected: true },
+        { ...base, taskId: "BAD TASK", leaseId: "bad lease", leaseSeq: 0 },
+        { ...base, leaseId: "bad lease", leaseSeq: 0 },
+        { ...base, leaseSeq: 0 },
+        { ...base, leaseSeq: Number.MAX_SAFE_INTEGER + 1 }
+      ]) {
+        const rejected = await dispatchManagedHttp(f, "endpoints.worker.start", body);
+        expect(rejected.status, JSON.stringify(body)).toBe(400);
+        expect(rejected.body.code).toBe("managed_body_invalid");
+      }
+      expect(f.store.getTask(assignment.taskId).startAuthorized).toBe(false);
+
+      const started = await dispatchManagedHttp(f, "endpoints.worker.start", base);
+      expect(started.status).toBe(200);
+      expect(started.body.authorized).toBe(true);
+      expect((await dispatchManagedHttp(f, "endpoints.worker.event", {
+        ...base, events: [], unexpected: true
+      })).status).toBe(400);
+      const emptyEvent = await dispatchManagedHttp(f, "endpoints.worker.event", { ...base, events: [] });
+      expect(emptyEvent.status).toBe(200);
+      expect(emptyEvent.body).toMatchObject({ taskId: assignment.taskId, accepted: 0 });
     });
   });
 
