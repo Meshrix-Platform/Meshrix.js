@@ -6,6 +6,19 @@ All notable changes to Meshrix.js are recorded here.
 
 No unreleased changes.
 
+## [0.5.0] - 2026-12-19
+
+- Added `@meshrix/contracts/crypto` with a pure safe RustCrypto `MlDsa87`
+  Wasm verifier, extensible `signatures[]` multi-signature envelopes, and
+  deterministic cross-language test vectors.
+- Added `meshrix.policy.v2` endpoint execution policy contracts and protocol
+  documentation (`docs/protocols/endpoint-execution-policy.md`).
+- Added the generic workflow definition contract, graph compiler, pure
+  deterministic orchestration engine, and SQLite-backed workflow runtime
+  adapter bridging managed endpoint tasks and events.
+- Aligned `ManagedSignature` bounds with standard Base64 `ML-DSA-87`
+  signatures and switched approval/webhook tests to ephemeral credentials.
+
 ## [0.4.3] - 2026-12-13
 
 - Added opt-in OpenAI MCP Events support for MCP 2.0 and Streamable HTTP.

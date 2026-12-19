@@ -1,6 +1,6 @@
 {
   "name": "@meshrix/client-adapter-kit",
-  "version": "0.4.3",
+  "version": "0.5.0",
   "description": "Public JSON-stdio contract and local execution helpers for Meshrix client adapters.",
   "type": "module",
   "license": "Apache-2.0",
