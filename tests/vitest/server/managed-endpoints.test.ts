@@ -670,13 +670,14 @@ describe("managed endpoints", () => {
       ...lease(unsignedPoll.assignments[0]), state: "succeeded", result: null
     });
 
-    // The wire contract allows up to 2,048 signature characters; a real
-    // envelope length must survive validation and relay byte-for-byte.
+    // The wire contract allows up to 8,192 signature characters (covering
+    // 6,172-char standard Base64 ML-DSA-87 signatures); a real envelope length
+    // must survive validation and relay byte-for-byte.
     const signature = {
-      algorithm: "ed25519",
-      keyId: "synthetic-key-1",
+      algorithm: "ml-dsa-87",
+      keyId: "k_0123456789abcdef0123456789abcdef",
       payload: { claim: "synthetic-dispatch", issuedAtMs: 1700000000000 },
-      signature: "A".repeat(2048)
+      signature: `${"A+/".repeat(2056)}AAA=`
     };
     const signed = await env.service.submitTask(actor(), {
       requestId: "req-signed-00001",
@@ -701,10 +702,10 @@ describe("managed endpoints", () => {
     ["an invalid algorithm", { algorithm: "Ed25519!", keyId: "k", payload: {}, signature: "YWJj" }],
     ["a space-padded algorithm", { algorithm: " ed25519", keyId: "k", payload: {}, signature: "YWJj" }],
     ["a space-padded key id", { algorithm: "ed25519", keyId: "k ", payload: {}, signature: "YWJj" }],
-    ["an invalid signature value", { algorithm: "ed25519", keyId: "k", payload: {}, signature: "not+base64url==" }],
-    ["a space-padded signature", { algorithm: "ed25519", keyId: "k", payload: {}, signature: " YWJj" }],
-    ["an oversized payload", { algorithm: "ed25519", keyId: "k", payload: { blob: "x".repeat(9000) }, signature: "YWJj" }],
-    ["an oversized signature", { algorithm: "ed25519", keyId: "k", payload: {}, signature: "A".repeat(3000) }]
+    ["an invalid signature value", { algorithm: "ml-dsa-87", keyId: "k", payload: {}, signature: "not$valid!base64" }],
+    ["a space-padded signature", { algorithm: "ml-dsa-87", keyId: "k", payload: {}, signature: " YWJj" }],
+    ["an oversized payload", { algorithm: "ml-dsa-87", keyId: "k", payload: { blob: "x".repeat(70000) }, signature: "YWJj" }],
+    ["an oversized signature", { algorithm: "ml-dsa-87", keyId: "k", payload: {}, signature: "A".repeat(8193) }]
   ])("rejects a task signature with %s", async (_name, signature) => {
     const env = await createEnv();
     await createAndEnroll(env);
@@ -723,8 +724,8 @@ describe("managed endpoints", () => {
     expect(env.service.workerSignaturePolicy(device)).toEqual({ policy: null });
 
     const policy = {
-      trustedKeyIds: ["synthetic-key-1"],
-      algorithms: ["ed25519"],
+      trustedKeyIds: ["k_0123456789abcdef0123456789abcdef"],
+      algorithms: ["ml-dsa-87"],
       requireSignature: false
     };
     env.service.setSignaturePolicy(actor(), { policy });
@@ -754,7 +755,7 @@ describe("managed endpoints", () => {
     for (const input of [
       { policy: [] },
       { policy: "sheet" },
-      { policy: { blob: "x".repeat(40000) } },
+      { policy: { blob: "x".repeat(70000) } },
       {}
     ]) {
       expect(() => env.service.setSignaturePolicy(actor(), input))

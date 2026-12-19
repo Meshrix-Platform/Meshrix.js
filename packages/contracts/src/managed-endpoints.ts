@@ -97,9 +97,9 @@ export interface ManagedTaskStartResponse {
 
 export const MANAGED_SIGNATURE_ALGORITHM_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
 export const MANAGED_SIGNATURE_KEY_ID_PATTERN = /^[A-Za-z0-9._:-]{1,160}$/u;
-export const MANAGED_SIGNATURE_VALUE_PATTERN = /^[A-Za-z0-9_-]{1,2048}$/u;
-export const MANAGED_SIGNATURE_PAYLOAD_MAX_BYTES = 8 * 1024;
-export const MANAGED_SIGNATURE_POLICY_MAX_BYTES = 32 * 1024;
+export const MANAGED_SIGNATURE_VALUE_PATTERN = /^[A-Za-z0-9+/=_-]{1,8192}$/u;
+export const MANAGED_SIGNATURE_PAYLOAD_MAX_BYTES = 64 * 1024;
+export const MANAGED_SIGNATURE_POLICY_MAX_BYTES = 64 * 1024;
 
 export interface ManagedSignature {
   readonly algorithm: string;
@@ -424,7 +424,7 @@ export function assertManagedSignature(value: unknown): ManagedSignature {
   boundedText(value.keyId, "keyId", code, { pattern: MANAGED_SIGNATURE_KEY_ID_PATTERN, trim: false });
   assertManagedJson(value.payload, "payload", code, MANAGED_SIGNATURE_PAYLOAD_MAX_BYTES);
   boundedText(value.signature, "signature", code, {
-    max: 2048, pattern: MANAGED_SIGNATURE_VALUE_PATTERN, trim: false
+    max: 8192, pattern: MANAGED_SIGNATURE_VALUE_PATTERN, trim: false
   });
   // Content is relayed exactly as submitted — the server never interprets,
   // re-encodes or verifies the envelope it carries to the device.
