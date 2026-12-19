@@ -10,10 +10,15 @@ const ZERO_OID: any = "0".repeat(40);
 const MAX_TEXT_BYTES: any = 5 * 1024 * 1024;
 const REPOSITORY_ROOT: any = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const PACTIUM_ARCHIVE_PATH: any = "vendor/pactium-0.8.0.tgz";
+const MLDSA87_VERIFIER_WASM_PATH: any = "packages/contracts/src/crypto/mldsa87_verifier.wasm";
 const AUTHORIZED_BINARIES: any = new Map<string, string>([
   [
     PACTIUM_ARCHIVE_PATH,
     "sha512-/Qs9JJ8ElyGcqEx1nf9+YH9to4rECAKkfXGu4RgR4tg5Z+JMgAFgOw7lXC5l/KGp69ZHf+Qro3L1sXjlKNKvNg=="
+  ],
+  [
+    MLDSA87_VERIFIER_WASM_PATH,
+    "sha512-b12yJ8Zstz+YpQRkOYgsDjMVmB+E0MV8/03oPCIlkH/13egpDmRQ4ioydkHlBmOJ17MTto6GoId4ZY5AJpeTAw=="
   ]
 ]);
 const PRIVATE_PATH_PREFIXES: readonly any[] = Object.freeze([
