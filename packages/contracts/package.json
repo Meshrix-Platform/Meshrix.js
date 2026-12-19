@@ -11,6 +11,24 @@
   },
   "type": "module",
   "exports": {
+    "./crypto": {
+      "workerd": {
+        "types": "./dist/crypto/index.workerd.d.ts",
+        "default": "./dist/crypto/index.workerd.js"
+      },
+      "worker": {
+        "types": "./dist/crypto/index.workerd.d.ts",
+        "default": "./dist/crypto/index.workerd.js"
+      },
+      "source": "./src/crypto/index.ts",
+      "types": "./dist/crypto/index.d.ts",
+      "default": "./dist/crypto/index.js"
+    },
+    "./endpoint-policy": {
+      "source": "./src/endpoint-policy.ts",
+      "types": "./dist/endpoint-policy.d.ts",
+      "default": "./dist/endpoint-policy.js"
+    },
     "./mcp-catalog-delivery": {
       "source": "./src/mcp-catalog-delivery.ts",
       "types": "./dist/mcp-catalog-delivery.d.ts",

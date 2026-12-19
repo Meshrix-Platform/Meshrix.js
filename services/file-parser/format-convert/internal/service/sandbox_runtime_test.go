@@ -5,55 +5,47 @@ import (
 	"context"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Meshrix-Platform/Meshrix.js/services/file-parser/format-convert/internal/service/testdata/sandboxprobe"
 )
 
-// The test binary doubles as a static, dependency-free sandbox probe. Only
-// synthetic test-owned paths or local listeners are supplied by the parent.
 func init() {
-	if len(os.Args) != 3 {
-		return
+	if runtime.GOOS == "linux" {
+		// The Linux qualification image contains only the compiled test binary.
+		sandboxprobe.Run()
 	}
-	switch os.Args[1] {
-	case "--sandbox-probe-read":
-		if _, err := os.ReadFile(os.Args[2]); err == nil {
-			os.Exit(1)
+}
+
+func sandboxProbeBinary(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS == "darwin" {
+		// The full service test binary links CoreFoundation via crypto/x509 before Go
+		// init runs, which blocks inside Seatbelt before any probe operation executes.
+		binary := filepath.Join(t.TempDir(), "sandbox-probe")
+		cmd := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./testdata/sandboxprobe/cmd")
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("build sandbox probe: %v\n%s", err, output)
 		}
-		os.Exit(0)
-	case "--sandbox-probe-write":
-		if err := os.WriteFile(os.Args[2], []byte("changed"), 0600); err == nil {
-			os.Exit(1)
-		}
-		os.Exit(0)
-	case "--sandbox-probe-wait":
-		if err := os.WriteFile(os.Args[2], []byte("ready"), 0600); err != nil {
-			os.Exit(1)
-		}
-		for {
-			time.Sleep(time.Hour)
-		}
-	case "--sandbox-probe-network":
-		connection, err := net.DialTimeout("tcp", os.Args[2], time.Second)
-		if err == nil {
-			connection.Close()
-			os.Exit(1)
-		}
-		os.Exit(0)
+		return binary
 	}
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal("test executable unavailable")
+	}
+	return binary
 }
 
 func TestSandboxRuntimeRejectsOtherFilesystemAndNetwork(t *testing.T) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("sandbox adapter unavailable")
 	}
-	binary, err := os.Executable()
-	if err != nil {
-		t.Fatal("test executable unavailable")
-	}
+	binary := sandboxProbeBinary(t)
 	protected := filepath.Join(t.TempDir(), "synthetic.txt")
 	if err := os.WriteFile(protected, []byte("unchanged"), 0600); err != nil {
 		t.Fatal(err)
@@ -96,10 +88,7 @@ func TestSandboxAdmittedProcessContinuesUntilUserCancellation(t *testing.T) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("sandbox adapter unavailable")
 	}
-	binary, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	binary := sandboxProbeBinary(t)
 	work := t.TempDir()
 	marker := filepath.Join(work, "synthetic-ready")
 	ctx, cancel := context.WithCancel(context.Background())

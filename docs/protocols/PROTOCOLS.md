@@ -26,6 +26,7 @@ through registered operations or explicit facades bound by `packages/server-runt
 | Plugin external service | Core Host contract plus upstream HTTP/MCP adapters | Operation-scoped, configured external-service invocation with authorization, bounded projection, cancellation, and sanitized errors. |
 | Enterprise recording | [Enterprise Recording Policy Contract](recording.md) (`packages/contracts/src/recording/`) | Versioned recording policy, sink, admission and outcome contracts distinguishing selected histories from minimal correctness state. |
 | Managed endpoints | [Managed Endpoint Protocol](managed-endpoints.md) (`packages/contracts/src/managed-endpoints.ts`) | Organization-governed device enrollment, capability declaration, governed task dispatch, lease-fenced outcomes, and zero-copy log relay with device-owned journal authority. |
+| Endpoint execution policy & PQ envelopes | [Post-Quantum Multi-Signature Envelopes and Endpoint Execution Policy Contracts](endpoint-execution-policy.md) (`packages/contracts/src/crypto/`, `packages/contracts/src/endpoint-policy.ts`) | FIPS 204 `ML-DSA-87` WebAssembly verification, RFC 8785 JCS multi-signature envelopes, signed multi-stage endpoint execution policies (`meshrix.policy.v2\0` / `meshrix.dispatch.v2\0`), ordered stage checkpoints, and `<= 128 KiB` unified text-patch mailbox outputs. |
 | Pubsub | `packages/protocols/pubsub/` | Runtime notifications for console and operator workflows. |
 | Common | `packages/protocols/common/` | Shared protocol helpers used by the families above. |
 

@@ -1,0 +1,24 @@
+[package]
+name = "meshrix-mldsa87-verifier-wasm"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "Deterministic safe-Rust FIPS 204 ML-DSA-87 signature verifier compiled to WebAssembly for @meshrix/contracts/crypto."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ml-dsa = { version = "=0.1.1", default-features = false }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+[lints.rust]
+unsafe_code = "forbid"
+warnings = "deny"

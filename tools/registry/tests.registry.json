@@ -1005,7 +1005,18 @@
       "requiredServices": [],
       "flakePolicy": "fail",
       "coverageContribution": true,
-      "artifacts": []
+      "artifacts": [],
+      "triggerPaths": [
+        "packages/contracts",
+        "packages/agents",
+        "packages/capabilities",
+        "tools/crypto/mldsa87-verifier-wasm",
+        "tools/generators/build-mldsa87-verifier-wasm.ts",
+        "tools/generators/generate-pq-mldsa87-vectors.ts",
+        "tests/contract/domains",
+        "tests/contract/protocols",
+        "docs/protocols/endpoint-execution-policy.md"
+      ]
     },
     {
       "id": "regression.frontend-backend-interface",
