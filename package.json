@@ -318,6 +318,7 @@
     }
   },
   "files": [
+    "worker/",
     "packages/",
     "content/",
     "services/",

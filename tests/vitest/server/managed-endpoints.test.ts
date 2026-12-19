@@ -16,6 +16,7 @@ import {
 } from "../../../packages/server-runtime/src/managed-endpoints/domain.ts";
 import { createManagedEndpointsController } from "../../../packages/protocols/http/controllers/managed-endpoints-controller.ts";
 import { controlledManagedAuthority } from "./support/managed-authority-fixture.ts";
+import { parseManagedPollRequest, type ManagedPollPolicy } from "../../../worker/poll.js";
 
 // Neutral protocol fixtures only: managed-endpoint worker traffic is modelled
 // by in-process calls against the same service methods the HTTP worker routes
@@ -119,6 +120,52 @@ describe("managed endpoints", () => {
     expect(managedTaskIdForRequest("tenant_other", "org_example", "req_example_001")).not.toBe(identity);
     expect(identity).toMatch(/^mtask_[0-9a-f]{64}$/u);
     expect(() => managedTaskIdForRequest("tenant example", "org_example", "req_example_001")).toThrowError(/tenantId/u);
+  });
+
+  it("applies poll limits, defaults and null handling independently of the wire input", () => {
+    const policy: ManagedPollPolicy = { maxBatchSize: 16, nullAsMissing: false };
+    const parse = (body: unknown) => parseManagedPollRequest(body, policy);
+    expect(parse({})).toEqual({ batchSize: 1, waitMs: 0, leaseTimeoutMs: 30_000, acknowledgedPermissionIds: [] });
+    expect(parseManagedPollRequest({}, {
+      ...policy, defaultBatchSize: 0, defaultWaitMs: 25, defaultLeaseTimeoutMs: 5000
+    })).toMatchObject({ batchSize: 0, waitMs: 25, leaseTimeoutMs: 5000 });
+    for (const batchSize of [0, 1, 8, 9, 16]) expect(parse({ batchSize }).batchSize).toBe(batchSize);
+    const invalid = (body: unknown, code = "managed_body_invalid") =>
+      expect(() => parse(body)).toThrow(expect.objectContaining({ code, statusCode: 400 }));
+    for (const batchSize of [-1, 0.5, 17, "1", null]) invalid({ batchSize });
+    for (const waitMs of [-1, null, 60_001]) invalid({ waitMs });
+    for (const leaseTimeoutMs of [4999, null, 300_001]) invalid({ leaseTimeoutMs });
+    expect(parse({ waitMs: 60_000, leaseTimeoutMs: 300_000 })).toMatchObject({ waitMs: 60_000, leaseTimeoutMs: 300_000 });
+    invalid({ maxBatchSize: 32 });
+    invalid({ nullAsMissing: true });
+    const ids = Array.from({ length: 256 }, (_, i) => `request-${i}`);
+    expect(parse({ acknowledgedPermissionIds: ids }).acknowledgedPermissionIds).toEqual(ids);
+    const original = ["abcdefgh", " abcdefgh "];
+    expect(parse({ acknowledgedPermissionIds: original }).acknowledgedPermissionIds).toEqual(original);
+    for (const acknowledgedPermissionIds of [null, "abcdefgh", ["bad", "bad"], [...ids, "bad"]]) {
+      invalid({ acknowledgedPermissionIds }, "managed_permission_invalid");
+    }
+    invalid({ acknowledgedPermissionIds: ["bad"] });
+  });
+
+  it("keeps service defaults and rejects malformed poll fields in order before queue recovery", async () => {
+    const env = await createEnv();
+    const { device } = await createAndEnroll(env);
+    const poll = (body: unknown) => env.service.workerPoll(device, body);
+    expect(await poll({ batchSize: null, waitMs: null, leaseTimeoutMs: null, acknowledgedPermissionIds: null }))
+      .toEqual(await poll({}));
+    for (const [body, message] of [
+      [{ extra: 1, batchSize: 9 }, "Field is not part of the managed endpoint contract: extra"],
+      [{ batchSize: 9, waitMs: -1 }, "Field batchSize is not a bounded integer."],
+      [{ waitMs: 60_001, leaseTimeoutMs: 0 }, "Field waitMs is not a bounded integer."],
+      [{ leaseTimeoutMs: 4999, acknowledgedPermissionIds: false }, "Field leaseTimeoutMs is not a bounded integer."],
+      [{ acknowledgedPermissionIds: ["bad"] }, "Field permissionId is invalid."]
+    ] as const) {
+      await expect(poll(body)).rejects.toMatchObject({ code: "managed_body_invalid", statusCode: 400, message });
+    }
+    await expect(poll({ acknowledgedPermissionIds: ["bad", "bad"] })).rejects.toMatchObject({
+      code: "managed_permission_invalid", statusCode: 400, message: "Managed permission acknowledgements are invalid."
+    });
   });
 
   it("enforces configured concurrency even when a worker asks for eight tasks", async () => {

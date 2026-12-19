@@ -209,6 +209,14 @@
       "packageIncluded": true
     },
     {
+      "name": "worker",
+      "kind": "source-root",
+      "required": true,
+      "generated": false,
+      "packageIncluded": true,
+      "description": "Stateless entry points for worker request contracts."
+    },
+    {
       "name": "templates",
       "kind": "source-root",
       "required": true,

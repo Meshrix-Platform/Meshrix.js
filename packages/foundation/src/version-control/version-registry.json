@@ -9826,6 +9826,32 @@
    ]
   },
   {
+   "artifactId": "meshrix.workflow.definition",
+   "kind": "schema",
+   "description": "Governed version registry entry for meshrix.workflow.definition.",
+   "activeVersion": "v0.0.1:workflow:definition-1",
+   "versions": [
+    {
+     "version": "v0.0.1:workflow:definition-1",
+     "ref": "meshrix.workflow.definition@v0.0.1:workflow:definition-1",
+     "lifecycle": "active",
+     "compatibility": {
+      "newBindingsAllowed": true,
+      "historicalResolutionAllowed": true,
+      "notes": "Current scanned governed version."
+     },
+     "artifactRefs": [],
+     "evidenceRefs": [
+      {
+       "evidenceId": "v0-0-1-workflow-definition-1-source",
+       "kind": "other",
+       "uri": "packages/contracts/src/workflows/schema.ts"
+      }
+     ]
+    }
+   ]
+  },
+  {
    "artifactId": "meshrix.workflow.job-work-queue-ceiling-conformance-report",
    "kind": "runtime_capability",
    "description": "Governed version registry entry for meshrix.workflow.job-work-queue-ceiling-conformance-report.",
@@ -9960,6 +9986,32 @@
        "evidenceId": "v0-0-1-workflow-queue-observation-projection-1-source",
        "kind": "other",
        "uri": "packages/server-runtime/src/composition/queue-observation-projection.ts"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "artifactId": "meshrix.workflow.run-state",
+   "kind": "schema",
+   "description": "Governed version registry entry for meshrix.workflow.run-state.",
+   "activeVersion": "v0.0.1:workflow:run-state-1",
+   "versions": [
+    {
+     "version": "v0.0.1:workflow:run-state-1",
+     "ref": "meshrix.workflow.run-state@v0.0.1:workflow:run-state-1",
+     "lifecycle": "active",
+     "compatibility": {
+      "newBindingsAllowed": true,
+      "historicalResolutionAllowed": true,
+      "notes": "Current scanned governed version."
+     },
+     "artifactRefs": [],
+     "evidenceRefs": [
+      {
+       "evidenceId": "v0-0-1-workflow-run-state-1-source",
+       "kind": "other",
+       "uri": "packages/contracts/src/workflows/schema.ts"
       }
      ]
     }

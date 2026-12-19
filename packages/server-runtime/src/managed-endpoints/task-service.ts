@@ -2,7 +2,7 @@ import {
   MANAGED_ENDPOINT_PROTOCOL, MANAGED_LEASE_ID_PATTERN, MANAGED_REQUEST_ID_PATTERN,
   MANAGED_EVENT_MAX_COUNT, MANAGED_TASK_EVENTS_WAIT_MAX_MS,
   assertManagedTaskRequest, assertManagedTaskOutcome, assertManagedTaskStartResponse,
-  assertManagedTaskEventBatch,
+  assertManagedTaskEventBatch, parseManagedPollRequest,
   assertManagedFields, assertManagedId, assertManagedInteger, assertManagedJson,
   type ManagedActor
 } from "@meshrix/contracts/managed-endpoints";
@@ -11,7 +11,7 @@ import {
   createFinalProtectedSinkAttempt, claimFinalProtectedSinkAttempt, digestFinalProtectedSinkInput
 } from "@meshrix/foundation/security/final-protected-sink-permit";
 import type { ManagedTaskAuthorityPort } from "./authority.ts";
-import { managedError, managedQueueDefinitionId, MANAGED_WORKER_POLL_MAX_WAIT_MS } from "./common.ts";
+import { managedError, managedQueueDefinitionId } from "./common.ts";
 import { managedTaskIdForRequest } from "./task-identity.ts";
 
 type RecordValue = Record<string, any>;
@@ -543,15 +543,8 @@ export function createManagedTaskService({
   }
 
   async function workerPoll(device: RecordValue, rawInput: RecordValue, { signal }: { signal?: AbortSignal } = {}) {
-    const input = assertManagedFields(rawInput, ["batchSize", "waitMs", "leaseTimeoutMs", "acknowledgedPermissionIds"]);
-    const batchSize = assertManagedInteger(input.batchSize ?? 1, "batchSize", 0, 8);
-    const waitMs = assertManagedInteger(input.waitMs ?? 0, "waitMs", 0, MANAGED_WORKER_POLL_MAX_WAIT_MS);
-    const leaseTimeoutMs = assertManagedInteger(input.leaseTimeoutMs ?? 30_000, "leaseTimeoutMs", 5_000, 300_000);
-    const ack = input.acknowledgedPermissionIds ?? [];
-    if (!Array.isArray(ack) || ack.length > 256 || new Set(ack).size !== ack.length) {
-      managedError("managed_permission_invalid", "Managed permission acknowledgements are invalid.");
-    }
-    ack.forEach((id) => assertManagedId(id, "permissionId", MANAGED_REQUEST_ID_PATTERN));
+    const { batchSize, waitMs, leaseTimeoutMs, acknowledgedPermissionIds: ack } =
+      parseManagedPollRequest(rawInput, { maxBatchSize: 8, nullAsMissing: true });
     await recover(currentDevice(device).endpointId);
     const version = wakeVersions.get(device.endpointId) || 0;
     let result = await pollOnce(device, batchSize, leaseTimeoutMs, ack);

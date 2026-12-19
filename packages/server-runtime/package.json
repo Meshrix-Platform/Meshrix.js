@@ -339,6 +339,11 @@
       "source": "./src/managed-endpoints/index.ts",
       "types": "./dist/managed-endpoints/index.d.ts",
       "default": "./dist/managed-endpoints/index.js"
+    },
+    "./workflow-orchestration": {
+      "source": "./src/workflow-orchestration/index.ts",
+      "types": "./dist/workflow-orchestration/index.d.ts",
+      "default": "./dist/workflow-orchestration/index.js"
     }
   },
   "files": [

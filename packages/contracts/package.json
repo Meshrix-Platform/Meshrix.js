@@ -146,6 +146,26 @@
       "types": "./dist/managed-endpoints.d.ts",
       "default": "./dist/managed-endpoints.js"
     },
+    "./workflows": {
+      "source": "./src/workflows/index.ts",
+      "types": "./dist/workflows/index.d.ts",
+      "default": "./dist/workflows/index.js"
+    },
+    "./workflows/schema": {
+      "source": "./src/workflows/schema.ts",
+      "types": "./dist/workflows/schema.d.ts",
+      "default": "./dist/workflows/schema.js"
+    },
+    "./workflows/conditions": {
+      "source": "./src/workflows/conditions.ts",
+      "types": "./dist/workflows/conditions.d.ts",
+      "default": "./dist/workflows/conditions.js"
+    },
+    "./workflows/graph": {
+      "source": "./src/workflows/graph.ts",
+      "types": "./dist/workflows/graph.d.ts",
+      "default": "./dist/workflows/graph.js"
+    },
     "./recording": {
       "source": "./src/recording/index.ts",
       "types": "./dist/recording/index.d.ts",

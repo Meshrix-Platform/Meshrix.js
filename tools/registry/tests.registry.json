@@ -43,7 +43,8 @@
         "foundation.private-file-atomic",
         "foundation.state-machine",
         "release.acceptance-ledger-anchor",
-        "gateway.external"
+        "gateway.external",
+        "foundation.workflow-orchestration"
       ]
     },
     "core-public": {
@@ -143,7 +144,8 @@
                 "suites": [
                   "regression.backend-contract",
                   "foundation.checkpoint-tree",
-                  "foundation.state-machine"
+                  "foundation.state-machine",
+                  "foundation.workflow-orchestration"
                 ]
               },
               {
@@ -345,7 +347,8 @@
         "foundation.checkpoint-tree",
         "foundation.state-machine",
         "release.acceptance-ledger-anchor",
-        "gateway.external"
+        "gateway.external",
+        "foundation.workflow-orchestration"
       ]
     },
     "audit-stable-resource": {
@@ -3684,6 +3687,36 @@
       "triggerPaths": [
         "templates/cloudflare-worker",
         "packages/kernel/src"
+      ]
+    },
+    {
+      "id": "foundation.workflow-orchestration",
+      "label": "Workflow orchestration graph contracts, deterministic engine and self-hosted runtime",
+      "owner": "platform",
+      "package": "foundation",
+      "level": "integration",
+      "command": "npm",
+      "args": [
+        "run",
+        "vitest",
+        "--",
+        "tests/vitest/contracts/workflows-contract.test.ts",
+        "tests/vitest/foundation/workflow-orchestration.test.ts",
+        "tests/vitest/server/workflow-orchestration-runtime.test.ts",
+        "--maxWorkers=1"
+      ],
+      "sideEffects": "temp-files",
+      "requiredServices": [],
+      "flakePolicy": "fail",
+      "coverageContribution": false,
+      "artifacts": [],
+      "triggerPaths": [
+        "packages/contracts/src/workflows",
+        "packages/foundation/src/workflow/orchestration",
+        "packages/server-runtime/src/workflow-orchestration",
+        "tests/vitest/contracts/workflows-contract.test.ts",
+        "tests/vitest/foundation/workflow-orchestration.test.ts",
+        "tests/vitest/server/workflow-orchestration-runtime.test.ts"
       ]
     }
   ]

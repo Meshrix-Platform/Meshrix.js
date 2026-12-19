@@ -584,6 +584,11 @@
       "types": "./dist/work-queue/sqlite-store-lane.d.ts",
       "default": "./dist/work-queue/sqlite-store-lane.js"
     },
+    "./workflow/orchestration": {
+      "source": "./src/workflow/orchestration/index.ts",
+      "types": "./dist/workflow/orchestration/index.d.ts",
+      "default": "./dist/workflow/orchestration/index.js"
+    },
     "./workflow/durable-workflow-substrate": {
       "source": "./src/workflow/durable-workflow-substrate.ts",
       "types": "./dist/workflow/durable-workflow-substrate.d.ts",
