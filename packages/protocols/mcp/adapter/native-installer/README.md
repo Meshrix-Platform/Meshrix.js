@@ -16,8 +16,16 @@ npx --yes --package meshrix.js@<version> meshrix-mcp doctor --json
 
 Use `--target` to select a supported client. Supply credentials through a
 protected environment variable or standard input; never place an API key in
-command arguments. Use `--no-env` when registration should not persist the
-non-secret discovery environment values.
+command arguments. Registration and `server-config` only update
+`~/.meshrix/mcp/servers.json` or the path selected with `--discovery-file`.
+They never write or clear user environment variables. `--no-env` is still
+accepted but is no longer needed.
+
+Discovery uses `--url` first, then the selected file or the default registry.
+An active profile must pass the signed handshake. An invalid selection does
+not fall back to another profile or a port scan. With no configured hub and
+no explicit file, discovery can scan local ports. Use `server-config --reset`
+to clear the registry without touching existing user environment settings.
 
 After GitHub Release publication, a verified portable archive is also
 available for systems without a separately installed Node.js runtime. Verify

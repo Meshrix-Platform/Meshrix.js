@@ -47,8 +47,7 @@ export async function registerCommand(options?: any) : Promise<any> {
   const profile: any = await writeServerConfigProfile({
     options: resolvedOptions,
     name: String(option(resolvedOptions, "name", "default")).trim() || "default",
-    discovered: resolvedOptions.__meshrixDiscovery,
-    publishEnv: !resolvedOptions["no-env"]
+    discovered: resolvedOptions.__meshrixDiscovery
   });
   const discoveryManifest: any = profile.path;
   const localFiles: any = deviceDiscoveryPaths(resolvedOptions);

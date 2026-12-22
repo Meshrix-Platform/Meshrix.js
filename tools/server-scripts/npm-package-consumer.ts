@@ -1004,11 +1004,9 @@ async function runPackagedServerUi({ cwd, rootManifest, onStage = () => {} }: Re
     })}\n`, { encoding: "utf8", mode: 0o600 });
     try {
       onStage("operator_scripts");
-      const mcpDoctor = await npm(["run", "--silent", "mcp:doctor", "--", "--url", serverUrl], installedRoot, npmEnv({
+      const mcpDoctor = await npm(["run", "--silent", "mcp:doctor", "--", "--discovery-file", discoveryFile], installedRoot, npmEnv({
         HOME: doctorHome,
-        USERPROFILE: doctorHome,
-        MESHRIX_MCP_DISCOVERY_FILE: discoveryFile,
-        MESHRIX_MCP_BASE_URL: serverUrl
+        USERPROFILE: doctorHome
       }));
       const doctorSummary = JSON.parse(mcpDoctor.stdout);
       assert.equal(doctorSummary.ok, true, "npm_package_mcp_doctor_failed");

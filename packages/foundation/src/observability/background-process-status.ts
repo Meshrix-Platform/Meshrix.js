@@ -134,7 +134,7 @@ export function statusForInactiveDemand(demand: Record<string, any> = {}) : any 
   return "standby";
 }
 
-export function normalizeBackgroundRoleList(value?: any) : any {
+export function normalizeBackgroundRoleList(value?: any, activeFeatureIds?: readonly string[]) : any {
   const requested: any = Array.isArray(value)
     ? value
     : String(value || "")
@@ -145,7 +145,7 @@ export function normalizeBackgroundRoleList(value?: any) : any {
   const roles: any = requested.length
     ? requested.filter((item?: any) : any => known.has(item))
     : BACKGROUND_PROCESS_DEFINITIONS.map((item?: any) : any => item.role);
-  return [...new Set<any>(roles)].filter(isRoleEnabledByFeatures);
+  return [...new Set<any>(roles)].filter((role) => isRoleEnabledByFeatures(role, activeFeatureIds));
 }
 
 export function backgroundDefinitionForRole(role?: any) : any {

@@ -263,13 +263,14 @@ async function verifyServiceFlow() : Promise<any> {
 
 async function verifyHttpFlow() : Promise<any> {
   const dataDir: any = await fs.mkdtemp(path.join(os.tmpdir(), "meshrix-process-identity-http-"));
-  const previousToken: any = process.env.MESHRIX_PROCESS_IDENTITY_CLAIM_TOKEN;
-  process.env.MESHRIX_PROCESS_IDENTITY_CLAIM_TOKEN = "claim-token-http";
-  const server: any = await startHttpServer({
-    userDataPath: dataDir,
-    runtimeOptions: { profile: "minimal" }
-  });
+  let server;
   try {
+    const claimFile = path.join(dataDir, "bootstrap-claim");
+    await fs.writeFile(claimFile, "claim-token-http", { mode: 0o600 });
+    server = await startHttpServer({
+      userDataPath: dataDir,
+      runtimeOptions: { profile: "minimal", processIdentity: { claimRef: { kind: "file", path: claimFile } } }
+    });
     const clientKey: any = generateProcessIdentityClientKeyPair();
     const claim: any = await fetchJson(`${server.url}/api/process-identity/bootstrap/claim`, {
       method: "POST",
@@ -358,12 +359,7 @@ async function verifyHttpFlow() : Promise<any> {
     });
     assert.ok([401, 403].includes(revokedAgain.status), `revoked package must be rejected, got ${revokedAgain.status}`);
   } finally {
-    await server.close();
-    if (previousToken === undefined) {
-      delete process.env.MESHRIX_PROCESS_IDENTITY_CLAIM_TOKEN;
-    } else {
-      process.env.MESHRIX_PROCESS_IDENTITY_CLAIM_TOKEN = previousToken;
-    }
+    await server?.close();
     await fs.rm(dataDir, { recursive: true, force: true });
   }
 }

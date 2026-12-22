@@ -243,10 +243,8 @@ async function writeDeviceManifest(httpUrl?: any) : Promise<any> {
   }, null, 2)}\n`, "utf8");
 }
 
-function doctorEnv(deviceManifestPath?: any) : any {
+function doctorEnv() : any {
   return {
-    MESHRIX_MCP_BASE_URL: server.url,
-    MESHRIX_MCP_DISCOVERY_FILE: deviceManifestPath,
     MESHRIX_MCP_TOKEN: "",
     MESHRIX_MCP_TARGET: "",
     [DOCTOR_TOKEN_ENV]: ""
@@ -315,8 +313,8 @@ try {
     assert.equal(adapterRunnerSource.includes('"X-Meshrix.js-Api-Key": token'), false);
     assert.match(adapterRunnerSource, /assertSecretFreeRequest/u);
     assert.match(adapterRunnerSource, /cleanEnv:\s*true/u);
-    assert.match(discoverySource, /deviceEnvironmentPort\.read\(\)/u);
-    assert.match(discoverySource, /persistedEnvironment\[MESHRIX_MCP_DISCOVERY_FILE_ENV\]/u);
+    assert.match(discoverySource, /await registryBaseUrls\(options\)/u);
+    assert.doesNotMatch(discoverySource, /deviceEnvironmentPort|MESHRIX_MCP_(?:BASE_URL|URL|DISCOVERY_URL|DISCOVERY_FILE)/u);
     return {
       directCliRejected: true,
       sharedNodeCliRejected: true,
@@ -409,7 +407,7 @@ try {
   });
 
   await test("canonical installer doctor verifies real MCP discovery without host path leakage", async () : Promise<any> => {
-    const result: any = await runNode(PROTOCOL_INSTALLER_BIN, ["doctor", "--url", server.url, "--token-env", DOCTOR_TOKEN_ENV, "--json"], doctorEnv(manifestPath));
+    const result: any = await runNode(PROTOCOL_INSTALLER_BIN, ["doctor", "--discovery-file", manifestPath, "--token-env", DOCTOR_TOKEN_ENV, "--json"], doctorEnv());
     const payload: any = parseJsonOutput(result.stdout, "installer doctor");
     assert.equal(result.status, 0, `installer doctor failed against real server: ${JSON.stringify({
       ok: payload.ok === true,
@@ -440,7 +438,7 @@ try {
     const initial = { preference: "retained", mcpServers: { other: { command: "independent" } } };
     await fs.writeFile(config, JSON.stringify(initial), { mode: 0o600 });
     const args = ["--url", server.url, "--target", "pi", "--server-name", "synthetic", "--token-env", DOCTOR_TOKEN_ENV, "--client-command", client, "--client-config", config, "--discovery-file", registry, "--json"];
-    const installed = await runInstallerCli(["install", ...args], doctorEnv(registry));
+    const installed = await runInstallerCli(["install", ...args], doctorEnv());
     assert.equal(installed.status, 0);
     const result = parseJsonOutput(installed.stdout);
     assert.equal(result.installed.pi.status, "configured");
@@ -451,17 +449,17 @@ try {
     const stored = JSON.parse(await fs.readFile(config, "utf8"));
     assert.deepEqual(stored.mcpServers.synthetic, { url: `${server.url}/mcp`, headers: { "X-Meshrix.js-Api-Key": `\${${DOCTOR_TOKEN_ENV}}` } });
     assert.deepEqual(stored.mcpServers.other, initial.mcpServers.other);
-    const removed = await runInstallerCli(["uninstall", ...args], doctorEnv(registry));
+    const removed = await runInstallerCli(["uninstall", ...args], doctorEnv());
     assert.equal(removed.status, 0);
     assert.deepEqual(JSON.parse(await fs.readFile(config, "utf8")), initial);
-    const stdin = await runNode(PROTOCOL_INSTALLER_BIN, ["install", "--target", "pi", "--token-stdin", "--json"], doctorEnv(registry), { closeStdin: true });
+    const stdin = await runNode(PROTOCOL_INSTALLER_BIN, ["install", "--target", "pi", "--discovery-file", registry, "--token-stdin", "--json"], doctorEnv(), { closeStdin: true });
     assert.notEqual(stdin.status, 0);
     assert.equal(parseJsonOutput(stdin.stdout || stdin.stderr).errorCode, "credential_handoff_required");
     return { signedDiscovery: true, configured: true, externalCredentialUnverified: true, nativeConnectivity: "not-run", unrelatedConfigurationPreserved: true, stdinHandoffRefused: true };
   });
 
   await test("Node installer discover-local uses redacted output contract", async () : Promise<any> => {
-    const result: any = await runInstallerCli(["discover-local", "--url", server.url, "--json"], doctorEnv(manifestPath));
+    const result: any = await runInstallerCli(["discover-local", "--discovery-file", manifestPath, "--json"], doctorEnv());
     assert.equal(result.status, 0, `Node installer discover-local failed against real server (status=${result.status}, stdoutBytes=${Buffer.byteLength(result.stdout)}, stderrBytes=${Buffer.byteLength(result.stderr)})`);
     const payload: any = parseJsonOutput(result.stdout, "Node installer discover-local");
     assert.equal(payload.ok, true);
@@ -488,7 +486,7 @@ try {
     try {
       const address: any = markerServer.address();
       const fakeUrl: any = `http://127.0.0.1:${address.port}`;
-      const result: any = await runInstallerCli(["discover-local", "--url", fakeUrl, "--json"], doctorEnv(missingManifestPath));
+      const result: any = await runInstallerCli(["discover-local", "--url", fakeUrl, "--discovery-file", manifestPath, "--json"], doctorEnv());
       assert.notEqual(result.status, 0);
       assert.equal(/"ok"\s*:\s*true/u.test(result.stdout), false);
       return {
@@ -501,7 +499,7 @@ try {
   });
 
   await test("standalone mcp-doctor honors temporary device manifest without host path leakage", async () : Promise<any> => {
-    const result: any = await runNode(STANDALONE_DOCTOR, ["--url", server.url], doctorEnv(manifestPath));
+    const result: any = await runNode(STANDALONE_DOCTOR, ["--discovery-file", manifestPath], doctorEnv());
     assert.equal(result.status, 0, "standalone mcp-doctor failed against real server");
     const payload: any = parseJsonOutput(result.stdout, "standalone mcp-doctor");
     assert.equal(payload.checks?.discovery?.ok, true);
@@ -514,11 +512,11 @@ try {
   });
 
   await destructiveTest("missing device manifest never leaks the requested host path", async () : Promise<any> => {
-    const installer: any = await runNode(PROTOCOL_INSTALLER_BIN, ["doctor", "--url", server.url, "--token-env", DOCTOR_TOKEN_ENV, "--json"], doctorEnv(missingManifestPath));
+    const installer: any = await runNode(PROTOCOL_INSTALLER_BIN, ["doctor", "--url", server.url, "--discovery-file", missingManifestPath, "--token-env", DOCTOR_TOKEN_ENV, "--json"], doctorEnv());
     const installerPayload: any = parseJsonOutput(installer.stdout, "installer missing-manifest doctor");
     assertRedactedDeviceManifest(installerPayload, "installer missing-manifest doctor", false);
 
-    const standalone: any = await runNode(STANDALONE_DOCTOR, ["--url", server.url], doctorEnv(missingManifestPath));
+    const standalone: any = await runNode(STANDALONE_DOCTOR, ["--url", server.url, "--discovery-file", missingManifestPath], doctorEnv());
     assert.equal(standalone.status, 0);
     const standalonePayload: any = parseJsonOutput(standalone.stdout, "standalone missing-manifest doctor");
     assertRedactedDeviceManifest(standalonePayload, "standalone missing-manifest doctor", false);

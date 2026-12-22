@@ -90,7 +90,7 @@ export async function installTargets({ options, targets, token, tokenInfo = null
   const discoveryManifest: any = Object.values(installed).some((value) => value.ok)
     ? await writeDeviceDiscovery({
         baseUrl: settings.baseUrl, serverName: settings.serverName, installed,
-        tokenEnv: settings.tokenEnv, publishEnv: false,
+        tokenEnv: settings.tokenEnv,
         discoveryPath: discoveryRegistryPath(mergedOptions)
       }) : "";
 

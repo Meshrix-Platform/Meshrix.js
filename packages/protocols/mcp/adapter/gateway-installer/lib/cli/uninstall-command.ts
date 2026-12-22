@@ -68,7 +68,6 @@ export async function uninstallTargets({ options, targets, optionOverrides = {} 
     ? await writeDeviceUninstall({
         baseUrl: settings.baseUrl,
         serverName: settings.serverName,
-        publishEnv: false,
         uninstalled,
         tokenEnv: Object.hasOwn(mergedOptions, "token-env") ? settings.tokenEnv : "",
         discoveryPath: discoveryRegistryPath(mergedOptions)

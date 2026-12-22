@@ -242,11 +242,10 @@ export function buildMeshrixMcpDiscovery({ listenUrl = "", discoveryState = null
         `${baseUrl}/api/mcp/discovery`
       ],
       lookupOrder: [
-        "meshrix-mcp discover-local --json",
-        "MESHRIX_MCP_URL",
-        "MESHRIX_MCP_DISCOVERY_URL",
-        "MESHRIX_MCP_DISCOVERY_FILE",
-        "local port scan"
+        "--url",
+        "--discovery-file",
+        MESHRIX_MCP_DISCOVERY_FILE,
+        "signed local port scan"
       ]
     },
     installer: {

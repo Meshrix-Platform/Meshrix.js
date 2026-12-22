@@ -56,19 +56,7 @@ const ROLE_FEATURE_IDS: Readonly<Record<string, any>> = Object.freeze({
   "import-worker": ["work-queue-core"]
 });
 
-function activeConsoleFeatureIdsFromEnv() : any {
-  const explicit: any = String(process.env.MESHRIX_FEATURES || "").trim();
-  if (!explicit) {
-    return null;
-  }
-  return new Set<any>(explicit.split(",").map((item?: any) : any => item.trim()).filter(Boolean));
-}
-
-export function isRoleEnabledByFeatures(role: any = "") : any {
-  const active: any = activeConsoleFeatureIdsFromEnv();
-  if (!active) {
-    return true;
-  }
-  const requiredAny: any = ROLE_FEATURE_IDS[role] || [];
-  return requiredAny.length === 0 || requiredAny.some((featureId?: any) : any => active.has(featureId));
+export function isRoleEnabledByFeatures(role: string, activeFeatureIds?: readonly string[]): boolean {
+  const requiredAny: string[] = ROLE_FEATURE_IDS[role] || [];
+  return !activeFeatureIds || !requiredAny.length || requiredAny.some((id) => activeFeatureIds.includes(id));
 }

@@ -7,8 +7,6 @@ import {
 } from "../state/state-coordinator.ts";
 import { buildBootstrapPayload } from "@meshrix/protocols/http/bootstrap-payload";
 
-export const MESHRIX_DISCOVERY_CHECK_IN_POLICY_ENV = "MESHRIX_DISCOVERY_CHECK_IN_POLICY";
-
 const DEFAULT_DISCOVERY_CONFIG: Record<string, any> = {
   serverId: "",
   serverLabel: "",
@@ -87,7 +85,7 @@ function normalizeDiscoveryConfig(config: Record<string, any> = {}, context: Rec
       DEFAULT_DISCOVERY_CONFIG.offlineAfterSeconds
     ),
     checkInPolicy: normalizeCheckInPolicy(
-      process.env[MESHRIX_DISCOVERY_CHECK_IN_POLICY_ENV] || config.checkInPolicy,
+      config.checkInPolicy,
       DEFAULT_DISCOVERY_CONFIG.checkInPolicy
     )
   };

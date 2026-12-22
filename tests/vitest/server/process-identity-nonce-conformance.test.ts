@@ -25,6 +25,42 @@ function request(headers: Record<string, any> = {}) : any {
 }
 
 describe("process identity nonce capacity", () : any => {
+  it.each(["claimTokenFile", "claimRef"])("uses only the selected %s for one bootstrap claim", async (source) => {
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "meshrix-claim-source-"));
+    const file = path.join(dataDir, "claim");
+    const options = {
+      dataDir,
+      capabilityKeyProvider: createMemoryOpaqueCapabilityKeyProvider(),
+      capabilityBindingGuard: createMemoryCapabilityBindingGuard(),
+      ...(source === "claimRef" ? { claimRef: { kind: "file" as const, path: file } } : { claimTokenFile: file })
+    };
+    const service = createProcessIdentityService(options);
+    try {
+      expect(() => createProcessIdentityService({ ...options, claimToken: canned1 })).toThrow(/only one/);
+      const input = {
+        claimToken: canned1,
+        clientId: "claim-client",
+        installationId: "claim-installation",
+        clientFingerprint: {
+          fingerprintId: canned2, machineInstanceId: "claim-machine",
+          appInstanceId: canned3, runtimeInstanceId: "claim-runtime"
+        },
+        processPublicKeyPem: generateProcessIdentityClientKeyPair().publicKeyPem,
+        defaultIdentityHash: "sha256:claim-default"
+      };
+      const claim = () => service.bootstrapClaim({ request: request(), input });
+      await expect(claim()).resolves.toMatchObject({ reasonCode: "bootstrap_claim_token_unconfigured" });
+      await fs.writeFile(file, " ", { mode: 0o600 });
+      await expect(claim()).resolves.toMatchObject({ reasonCode: "bootstrap_claim_token_unconfigured" });
+      await fs.writeFile(file, `${canned1}\n`);
+      await expect(claim()).resolves.toMatchObject({ ok: true });
+      await expect(claim()).resolves.toMatchObject({ reasonCode: "bootstrap_claim_already_consumed" });
+    } finally {
+      await service.close();
+      await fs.rm(dataDir, { recursive: true, force: true });
+    }
+  });
+
   it("never evicts an unexpired nonce to admit a new signed request", async () : Promise<any> => {
     const dataDir: any = await fs.mkdtemp(path.join(os.tmpdir(), "meshrix-nonce-capacity-"));
     const capabilityKeyProvider: any = createMemoryOpaqueCapabilityKeyProvider();

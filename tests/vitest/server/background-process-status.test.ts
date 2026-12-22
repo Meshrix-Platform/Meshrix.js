@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, expect, it } from "vitest";
 
-import { getBackgroundProcessStatus } from "../../../packages/foundation/src/observability/background-process-status.ts";
+import { getBackgroundProcessStatus, normalizeBackgroundRoleList } from "../../../packages/foundation/src/observability/background-process-status.ts";
 
 const tempRoots: string[] = [];
 
@@ -16,6 +16,12 @@ async function tempDir(): Promise<string> {
 
 afterEach(async () => {
   await Promise.all(tempRoots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));
+});
+
+it("distinguishes a resolved empty feature list from an unspecified selection", () => {
+  expect(normalizeBackgroundRoleList("import-worker")).toEqual(["import-worker"]);
+  expect(normalizeBackgroundRoleList("import-worker", [])).toEqual([]);
+  expect(normalizeBackgroundRoleList("import-worker", ["work-queue-core"])).toEqual(["import-worker"]);
 });
 
 it("uses the current import-worker demand snapshot without rescanning job metadata", async () => {

@@ -54,7 +54,7 @@ describe("user configuration truth", () : any => {
   it("keeps discovery identity, URLs, mode, and polling intervals empty before configuration", async () : Promise<any> => {
     const root: any = fs.mkdtempSync(path.join(os.tmpdir(), "meshrix-discovery-empty-"));
     try {
-      const { loadDiscoveryConfig, resolveDiscoveryState } = await import(
+      const { loadDiscoveryConfig, resolveDiscoveryState, saveDiscoveryConfig } = await import(
         "../../../packages/server-runtime/src/composition/discovery-config.ts"
       );
       await expect(loadDiscoveryConfig(root)).resolves.toEqual({
@@ -76,6 +76,12 @@ describe("user configuration truth", () : any => {
       });
       expect(runtimeObservation.advertisedBaseUrl).toBe("");
       expect(runtimeObservation.activeServiceUrl).toBe("");
+      await saveDiscoveryConfig(root, { checkInPolicy: "open" });
+      expect((await loadDiscoveryConfig(root)).checkInPolicy).toBe("open");
+      const restricted = await resolveDiscoveryState(root, { overrides: { checkInPolicy: "credential" } });
+      expect(restricted.checkInPolicy).toBe("credential");
+      await saveDiscoveryConfig(root, { checkInPolicy: "invalid" });
+      expect((await loadDiscoveryConfig(root)).checkInPolicy).toBe("credential");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

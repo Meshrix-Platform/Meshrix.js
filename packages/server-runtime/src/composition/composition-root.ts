@@ -331,8 +331,9 @@ export async function createServerCompositionRoot({
     get activeFeatures() : any { return Object.freeze(currentActiveFeatures()); },
     get disabledFeatures() : any { return Object.freeze(currentDisabledFeatures()); }
   });
+  const { processIdentity: identityOptions, ...sharedRuntimeOptions } = runtimeOptions;
   const runtimeOptionsWithFeatures: Record<string, any> = {
-    ...runtimeOptions,
+    ...sharedRuntimeOptions,
     featureRuntime: lifecycleFeatureRuntime,
     edition: featureRuntime.edition
   };
@@ -449,7 +450,11 @@ export async function createServerCompositionRoot({
   const organizationGovernanceService: any = createOrganizationGovernanceService({
     tagManagementStore: registeredSecurityProvider
   });
-  const processIdentity: any = createProcessIdentityService({ dataDir: userDataPath });
+  const processIdentity: any = createProcessIdentityService({
+    dataDir: userDataPath,
+    claimRef: identityOptions?.claimRef,
+    claimTokenFile: identityOptions?.claimTokenFile
+  });
   pluginOwnerProcessIdentityAuthority.bind(processIdentity);
   resourceClosers.push(() : any => processIdentity.close());
   if (!pluginHostPorts.pluginOwnerProcessIdentityAuthority) {

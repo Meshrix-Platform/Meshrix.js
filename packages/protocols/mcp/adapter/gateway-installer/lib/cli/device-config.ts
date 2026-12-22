@@ -12,11 +12,7 @@ import {
 } from "./constants.ts";
 import { option, targetInstallMode } from "./basic-utils.ts";
 import { discardConfiguredApiKeyEnvironment, discoverMeshrixHub, explicitBaseUrl } from "./discovery.ts";
-import {
-  deviceEnvironmentPort,
-  disabledDeviceEnvironmentResult,
-  type DeviceEnvironmentPort
-} from "./device-environment.ts";
+import { disabledDeviceEnvironmentResult } from "./device-environment.ts";
 import {
   deviceDiscoveryEnv,
   discoveryRegistryPath,
@@ -65,10 +61,9 @@ export function buildDeviceHubManifest({
       localFiles: [discoveryPath],
       env,
       lookupOrder: [
-        "meshrix-mcp discover-local --json",
-        "MESHRIX_MCP_URL",
-        "MESHRIX_MCP_DISCOVERY_URL",
-        "MESHRIX_MCP_DISCOVERY_FILE",
+        "--url",
+        "--discovery-file",
+        discoveryPath,
         "signed local port scan"
       ]
     },
@@ -126,10 +121,8 @@ export async function publishDeviceHubManifest({
   existingManifest,
   targets,
   tokenEnv = DEFAULT_TOKEN_ENV,
-  publishEnv = true,
-  discoveryPath = discoveryRegistryPath(),
-  environmentPort = deviceEnvironmentPort
-}: Record<string, any> & { environmentPort?: DeviceEnvironmentPort }): Promise<any> {
+  discoveryPath = discoveryRegistryPath()
+}: Record<string, any>): Promise<any> {
   const previous = existingManifest ?? await readJson(discoveryPath, {});
   const next = buildDeviceHubManifest({ baseUrl, serverName, targets, tokenEnv, discoveryPath });
   const manifest: any = { ...previous, ...next, servers: { ...previous.servers, [serverName]: {
@@ -137,9 +130,7 @@ export async function publishDeviceHubManifest({
     targets: { ...previous.servers?.[serverName]?.targets, ...next.servers[serverName].targets }
   } } };
   await writeJson(discoveryPath, manifest);
-  const envPersistence = publishEnv
-    ? await environmentPort.write(manifest.discovery.env)
-    : disabledDeviceEnvironmentResult();
+  const envPersistence = disabledDeviceEnvironmentResult();
   return {
     primaryPath: discoveryPath,
     paths: [discoveryPath],
@@ -158,7 +149,7 @@ export async function assertDeviceRegistrationBinding({ baseUrl, serverName, tok
   }
 }
 
-export async function writeDeviceDiscovery({ baseUrl, serverName = MCP_SERVER_NAME, installed, tokenEnv = DEFAULT_TOKEN_ENV, publishEnv = false, discoveryPath = discoveryRegistryPath() }: Record<string, any>) : Promise<any> {
+export async function writeDeviceDiscovery({ baseUrl, serverName = MCP_SERVER_NAME, installed, tokenEnv = DEFAULT_TOKEN_ENV, discoveryPath = discoveryRegistryPath() }: Record<string, any>) : Promise<any> {
   const manifestPath: any = discoveryPath;
   const existingManifest: any = await readJson(manifestPath, {});
   const existingServer: any = existingManifest?.servers?.[serverName] || {};
@@ -190,13 +181,12 @@ export async function writeDeviceDiscovery({ baseUrl, serverName = MCP_SERVER_NA
     targets: targetStatuses,
     serverName, existingManifest,
     tokenEnv,
-    publishEnv,
     discoveryPath: manifestPath
   });
   return published.primaryPath;
 }
 
-export async function writeDeviceUninstall({ baseUrl, serverName = MCP_SERVER_NAME, uninstalled, tokenEnv = DEFAULT_TOKEN_ENV, publishEnv = false, discoveryPath = discoveryRegistryPath() }: Record<string, any>) : Promise<any> {
+export async function writeDeviceUninstall({ baseUrl, serverName = MCP_SERVER_NAME, uninstalled, tokenEnv = DEFAULT_TOKEN_ENV, discoveryPath = discoveryRegistryPath() }: Record<string, any>) : Promise<any> {
   const manifestPath: any = discoveryPath;
   const existingManifest: any = await readJson(manifestPath, {});
   const existingServer: any = existingManifest?.servers?.[serverName] || {};
@@ -226,7 +216,6 @@ export async function writeDeviceUninstall({ baseUrl, serverName = MCP_SERVER_NA
     targets,
     tokenEnv: effectiveTokenEnv,
     serverName, existingManifest,
-    publishEnv,
     discoveryPath: manifestPath
   });
   return published.primaryPath;
@@ -265,27 +254,16 @@ export function existingManifestTokenEnv(server: Record<string, any> = {}) : any
 export async function writeServerConfigProfile({
   options,
   name = "default",
-  discovered,
-  publishEnv = true,
-  environmentPort = deviceEnvironmentPort
-}: Record<string, any> & { environmentPort?: DeviceEnvironmentPort }): Promise<any> {
+  discovered
+}: Record<string, any>): Promise<any> {
   const discoveryPath: any = discoveryRegistryPath(options);
   const existingManifest: any = await readJson(discoveryPath, {});
   const existingServer: any = existingManifest?.servers?.[MCP_SERVER_NAME] || {};
   const tokenEnv: any = Object.hasOwn(options, "token-env")
     ? String(option(options, "token-env", DEFAULT_TOKEN_ENV))
     : existingManifestTokenEnv(existingServer);
-  const published: any = await publishDeviceHubManifest({
-    baseUrl: discovered.baseUrl,
-    targets: defaultTargetStatuses(existingServer.targets || {}),
-    tokenEnv,
-    publishEnv,
-    discoveryPath,
-    environmentPort
-  });
-  const manifest: any = await readJson(discoveryPath, {});
-  manifest.serverConfig = {
-    ...(manifest.serverConfig || {}),
+  const serverConfig = {
+    ...existingManifest.serverConfig,
     activeName: name,
     profiles: {
       ...(existingManifest.serverConfig?.profiles || {}),
@@ -293,23 +271,25 @@ export async function writeServerConfigProfile({
     },
     updatedAt: new Date().toISOString()
   };
-  await writeJson(discoveryPath, manifest);
+  const published = await publishDeviceHubManifest({
+    baseUrl: discovered.baseUrl,
+    targets: defaultTargetStatuses(existingServer.targets || {}),
+    tokenEnv,
+    discoveryPath,
+    existingManifest: { ...existingManifest, serverConfig }
+  });
   return {
     ok: true,
     path: published.primaryPath,
     activeName: name,
-    profile: manifest.serverConfig.profiles[name],
+    profile: serverConfig.profiles[name],
     tokenEnv,
     envPublished: published.envPublished,
     envPersistence: published.envPersistence
   };
 }
 
-export async function resetServerConfig({
-  options,
-  publishEnv = true,
-  environmentPort = deviceEnvironmentPort
-}: Record<string, any> & { environmentPort?: DeviceEnvironmentPort }): Promise<any> {
+export async function resetServerConfig({ options }: Record<string, any>): Promise<any> {
   const discoveryPath: any = discoveryRegistryPath(options);
   const existingManifest: any = await readJson(discoveryPath, {});
   const resetManifest: Record<string, any> = {
@@ -327,7 +307,9 @@ export async function resetServerConfig({
       localFiles: [discoveryPath],
       env: {},
       lookupOrder: [
-        "meshrix-mcp discover-local --json",
+        "--url",
+        "--discovery-file",
+        discoveryPath,
         "signed local port scan"
       ]
     },
@@ -339,9 +321,7 @@ export async function resetServerConfig({
       previousActiveName: existingManifest?.serverConfig?.activeName || ""
     }
   };
-  const envPersistence = publishEnv
-    ? await environmentPort.remove()
-    : disabledDeviceEnvironmentResult();
+  const envPersistence = disabledDeviceEnvironmentResult();
   await writeJson(discoveryPath, resetManifest);
   return {
     ok: true,
@@ -356,7 +336,7 @@ export async function serverConfigCommand(options?: any) : Promise<any> {
   discardConfiguredApiKeyEnvironment(options);
   const discoveryPath: any = discoveryRegistryPath(options);
   if (options.reset) {
-    return resetServerConfig({ options, publishEnv: !options["no-env"] });
+    return resetServerConfig({ options });
   }
   if (options.list) {
     const manifest: any = await readJson(discoveryPath, {});
@@ -380,8 +360,7 @@ export async function serverConfigCommand(options?: any) : Promise<any> {
     return writeServerConfigProfile({
       options,
       name: String(option(options, "name", "default")).trim() || "default",
-      discovered,
-      publishEnv: !options["no-env"]
+      discovered
     });
   }
   if (options.switch) {
@@ -398,8 +377,7 @@ export async function serverConfigCommand(options?: any) : Promise<any> {
     return writeServerConfigProfile({
       options,
       name,
-      discovered,
-      publishEnv: !options["no-env"]
+      discovered
     });
   }
   if (options.refresh) {
@@ -412,8 +390,7 @@ export async function serverConfigCommand(options?: any) : Promise<any> {
     return writeServerConfigProfile({
       options,
       name: activeName,
-      discovered,
-      publishEnv: !options["no-env"]
+      discovered
     });
   }
   return serverConfigCommand({ ...options, list: true });

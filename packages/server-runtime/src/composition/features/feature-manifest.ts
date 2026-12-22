@@ -260,34 +260,21 @@ export async function resolveFeatureRuntimeFromEnv({
   runtimeOptions = {},
   env = process.env
 }: Record<string, any> = {}) : Promise<any> {
-  const profilePath: any =
-    args["feature-profile"] ||
-    args.featureProfile ||
-    runtimeOptions.featureProfile ||
-    env.MESHRIX_FEATURE_PROFILE ||
-    "";
-  const profile: any = await loadFeatureProfile(profilePath);
+  const profilePath = args["feature-profile"] ?? args.featureProfile ?? runtimeOptions.featureProfile;
+  const edition = args.edition ?? runtimeOptions.edition;
+  const configured = runtimeOptions.features;
+  const grouped = configured && typeof configured === "object" && !Array.isArray(configured);
+  const enabled = [args.features, args.enableFeatures, grouped ? configured.enabled : configured, runtimeOptions.enableFeatures];
+  const disabled = [args["without-features"], args.disableFeatures, grouped ? configured.disabled : undefined, runtimeOptions.disableFeatures];
+  const explicit = Boolean(profilePath || edition) || [...enabled, ...disabled].some((list) => list !== undefined);
+  const inherited = explicit ? {} : env;
+  const profile = await loadFeatureProfile(profilePath || inherited.MESHRIX_FEATURE_PROFILE);
   return resolveFeatureRuntime({
-    edition:
-      args.edition ||
-      runtimeOptions.edition ||
-      env.MESHRIX_EDITION ||
-      DEFAULT_EDITION,
+    edition: edition || inherited.MESHRIX_EDITION || DEFAULT_EDITION,
     profile: profile || {},
-    enableFeatures: [
-      ...splitFeatureList(args.features),
-      ...splitFeatureList(args.enableFeatures),
-      ...splitFeatureList(runtimeOptions.features),
-      ...splitFeatureList(runtimeOptions.enableFeatures),
-      ...splitFeatureList(env.MESHRIX_FEATURES)
-    ],
-    disableFeatures: [
-      ...splitFeatureList(args["without-features"]),
-      ...splitFeatureList(args.disableFeatures),
-      ...splitFeatureList(runtimeOptions.disableFeatures),
-      ...splitFeatureList(env.MESHRIX_DISABLED_FEATURES)
-  ]
-});
+    enableFeatures: [...enabled, inherited.MESHRIX_FEATURES].flatMap(splitFeatureList),
+    disableFeatures: [...disabled, inherited.MESHRIX_DISABLED_FEATURES].flatMap(splitFeatureList)
+  });
 }
 
 export function decorateOperationsWithFeatures(operations: any = []) : any {

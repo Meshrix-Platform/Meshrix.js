@@ -11,9 +11,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Agent } from "undici";
 
-import { MCP_INTERFACE_VERSION, MCP_STABLE_TOOL_NAME, MESHRIX_MCP_URL_ENV } from "../../../packages/protocols/mcp/adapter/gateway-installer/lib/cli/constants.ts";
+import { MCP_INTERFACE_VERSION, MCP_STABLE_TOOL_NAME } from "../../../packages/protocols/mcp/adapter/gateway-installer/lib/cli/constants.ts";
 import { discoverCommand, doctorCommand } from "../../../packages/protocols/mcp/adapter/gateway-installer/lib/cli/commands.ts";
-import { deviceEnvironmentPort } from "../../../packages/protocols/mcp/adapter/gateway-installer/lib/cli/device-environment.ts";
 import { loadMcpConnectorPreferences, saveMcpApiKeyCredential } from "../../../packages/protocols/mcp/adapter/gateway-installer/lib/cli/credential-store.ts";
 import { fetchCommand, MCP_FETCH_MAX_ARTIFACT_BYTES } from "../../../packages/protocols/mcp/adapter/gateway-installer/lib/cli/fetch-command.ts";
 import { proxyCommand, resolveProxyCredentials } from "../../../packages/protocols/mcp/adapter/gateway-installer/lib/cli/proxy-command.ts";
@@ -59,7 +58,7 @@ async function waitFor(predicate?: any) : Promise<any> {
   throw new Error("The controlled connector fixture did not reach its expected state.");
 }
 
-function runNode(args?: any[]) : Promise<any> {
+function runNode(args?: any[], environment: Record<string, string> = {}) : Promise<any> {
   return new Promise((resolve?: any, reject?: any) : any => {
     const child: any = spawn(process.execPath, args || [], {
       cwd: rootDir,
@@ -67,7 +66,8 @@ function runNode(args?: any[]) : Promise<any> {
       HOME: rootDir,
       USERPROFILE: rootDir,
       PATH: process.env.PATH || "",
-      NODE_OPTIONS: "--conditions=source"
+      NODE_OPTIONS: "--conditions=source",
+      ...environment
     },
       stdio: ["ignore", "pipe", "pipe"]
     });
@@ -254,6 +254,58 @@ afterEach(async () : Promise<any> => {
   if (rootDir) await fs.rm(rootDir, { recursive: true, force: true });
 });
 
+describe("Meshrix connector file discovery", () => {
+  it("registers, sets, switches, refreshes and resets without using the user environment", async () => {
+    const file = path.join(rootDir, ".meshrix", "mcp", "servers.json");
+    const other = path.join(rootDir, "other.json");
+    const inherited = {
+      MESHRIX_MCP_BASE_URL: "invalid",
+      MESHRIX_MCP_DISCOVERY_FILE: other,
+      MESHRIX_MCP_URL: "invalid",
+      MESHRIX_MCP_DISCOVERY_URL: "invalid"
+    };
+    await fs.writeFile(other, "preserve");
+    async function run(...args: string[]) {
+      const result = await runNode([CLI_ENTRY, ...args, "--json"], inherited);
+      expect(result.code, result.stderr).toBe(0);
+      const payload = JSON.parse(result.stdout);
+      expect(payload).toMatchObject({ ok: true, envPublished: false, envPersistence: { reason: "disabled" } });
+      return JSON.parse(await fs.readFile(file, "utf8"));
+    }
+    const registered = await run("register", "--url", baseUrl, "--name", "first");
+    expect(registered.serverConfig.profiles.first.baseUrl).toBe(baseUrl);
+    const configured = await run("server-config", "--set", "--url", baseUrl, "--name", "second");
+    expect(configured.serverConfig.activeName).toBe("second");
+    configured.serverConfig.profiles.second.baseUrl = `${baseUrl}/unavailable`;
+    await fs.writeFile(file, JSON.stringify(configured));
+    const failed = await runNode([CLI_ENTRY, "server-config", "--refresh", "--json"], inherited);
+    expect(failed.code).not.toBe(0);
+    expect(JSON.parse(await fs.readFile(file, "utf8"))).toEqual(configured);
+    const switched = await run("server-config", "--switch", "first", "--discovery-file", file);
+    expect(switched.serverConfig.activeName).toBe("first");
+    const refreshed = await run("server-config", "--refresh");
+    expect(refreshed.serverConfig.profiles.first.baseUrl).toBe(baseUrl);
+    const reset = await run("server-config", "--reset");
+    expect(reset).toMatchObject({ serverConfig: { activeName: "", previousActiveName: "first" }, servers: {} });
+    expect(Object.keys(reset.serverConfig.profiles)).toEqual([]);
+    expect(await fs.readFile(other, "utf8")).toBe("preserve");
+    expect(discoveryGetCount).toBe(4);
+  });
+
+  it("only scans local ports when no registry or URL was selected", async () => {
+    const args = ["discover-local", "--scan-ports", new URL(baseUrl).port, "--json"];
+    const env = { MESHRIX_MCP_URL: baseUrl, MESHRIX_MCP_BASE_URL: baseUrl };
+    const missing = await runNode([CLI_ENTRY, ...args, "--discovery-file", path.join(rootDir, "missing.json")], env);
+    expect(missing.code).not.toBe(0);
+    const disabled = await runNode([CLI_ENTRY, ...args, "--no-scan"], env);
+    expect(disabled.code).not.toBe(0);
+    expect(discoveryGetCount).toBe(0);
+    const scanned = await runNode([CLI_ENTRY, ...args], env);
+    expect(scanned.code).toBe(0);
+    expect(discoveryGetCount).toBe(1);
+  });
+});
+
 describe("Meshrix connector caller-owned request lifetime", () : any => {
   it("does not send a stored API Key when discovery resolves to another server", async () : Promise<any> => {
     const credentialBaseUrl = canned2;
@@ -262,13 +314,10 @@ describe("Meshrix connector caller-owned request lifetime", () : any => {
     await fs.writeFile(discoveryFile, JSON.stringify({
       serverConfig: {
         activeName: "credential-bound",
-        profiles: { "credential-bound": { baseUrl: credentialBaseUrl } }
+        profiles: { "credential-bound": { baseUrl } }
       }
     }));
-    vi.stubEnv(MESHRIX_MCP_URL_ENV, baseUrl);
-    vi.stubEnv("MESHRIX_MCP_BASE_URL", "");
     vi.stubEnv(TOKEN_ENV, "");
-    vi.spyOn(deviceEnvironmentPort, "read").mockResolvedValue({});
     apiKeyRequestCount = 0;
 
     await expect(fetchCommand({

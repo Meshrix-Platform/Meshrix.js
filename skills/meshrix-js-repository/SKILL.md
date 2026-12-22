@@ -215,6 +215,7 @@ Linux VM 内闭环交付、环境资格和真机验证由 `$meshrix-js-real-mach
 
 - Owns the Node.js control-plane process bootstrap under `apps/server/`.
 - Keep runtime composition in `packages/server-runtime/` and shared platform behavior in the owning `packages/*` module.
+- Verify instance configuration with conflicting parent settings. Use `docs/functionality/SERVER-RUNTIME.md` for feature selection, check-in policy, and bootstrap claim file references.
 
 ### First Reads
 
@@ -280,6 +281,7 @@ Own transport, negotiation, normalization, and protocol-local ports only. Reach 
 - Owns the Meshrix.js MCP Gateway connector runtime source under `packages/protocols/mcp/adapter/gateway-installer/`; the runtime is published inside the root `meshrix.js` package through its `meshrix-mcp` bin, with no separate npm package.
 - User-device installer scripts live under `packages/protocols/mcp/adapter/native-installer/`.
 - Keep runtime proxy and process-identity changes inside this directory unless server MCP discovery or release packaging must be updated together.
+- Use `--discovery-file` for isolated `meshrix-mcp` registrations. Discovery selects `--url` before the file and must not read or publish device environment settings.
 
 ### First Reads
 

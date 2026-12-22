@@ -11,11 +11,10 @@ import { option } from "./basic-utils.ts";
 import { expandHomePath } from "./connector-process.ts";
 
 export function discoveryRegistryPath(options: Record<string, any> = {}) : any {
-  const selected: any = option(
-    options,
-    "discovery-file",
-    process.env[MESHRIX_MCP_DISCOVERY_FILE_ENV] || DEFAULT_DISCOVERY_REGISTRY
-  );
+  const selected = option(options, "discovery-file", DEFAULT_DISCOVERY_REGISTRY);
+  if (typeof selected !== "string" || !selected.trim()) {
+    throw new Error("Option --discovery-file requires a path.");
+  }
   return path.resolve(expandHomePath(selected));
 }
 

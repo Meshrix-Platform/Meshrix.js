@@ -78,6 +78,7 @@ export interface ProcessIdentityServiceOptions {
   alias?: unknown;
   claimToken?: unknown;
   claimTokenFile?: unknown;
+  claimRef?: { kind: "file"; path: string };
   capabilityKeyProvider?: CapabilityKeyProvider | null;
   capabilityBindingGuard?: CapabilityBindingGuard | null;
   maxTimestampSkewMs?: unknown;
@@ -189,17 +190,34 @@ function errorDetails(error: unknown): { status: number; reasonCode: string; mes
   };
 }
 
+function resolveClaimSource({ claimRef, claimTokenFile, claimToken }: ProcessIdentityServiceOptions) {
+  const sources = [claimRef, claimTokenFile, claimToken].filter((source) => source !== undefined);
+  if (sources.length > 1) throw new TypeError("Specify only one process identity claim source.");
+  if (claimRef !== undefined) {
+    if (claimRef?.kind !== "file" || typeof claimRef.path !== "string" || !claimRef.path.trim()) {
+      throw new TypeError("Invalid process identity claim file reference.");
+    }
+    return { file: claimRef.path };
+  }
+  if (claimTokenFile !== undefined) return { file: text(claimTokenFile) };
+  if (claimToken !== undefined) return { token: text(claimToken) };
+  const token = text(process.env.MESHRIX_PROCESS_IDENTITY_CLAIM_TOKEN);
+  return token ? { token } : { file: text(process.env.MESHRIX_PROCESS_IDENTITY_CLAIM_TOKEN_FILE) };
+}
+
 export function createProcessIdentityService({
   dataDir = "",
   alias = DEFAULT_ALIAS,
-  claimToken = "",
-  claimTokenFile = "",
+  claimToken,
+  claimTokenFile,
+  claimRef,
   capabilityKeyProvider = null,
   capabilityBindingGuard = null,
   maxTimestampSkewMs = DEFAULT_NONCE_TTL_MS,
   nonceTtlMs = DEFAULT_NONCE_TTL_MS,
   maxNonceCache = MAX_NONCE_CACHE
 }: ProcessIdentityServiceOptions = {}): ProcessIdentityService {
+  const claimSource = resolveClaimSource({ claimRef, claimTokenFile, claimToken });
   const resolvedAlias = safeAlias(alias);
   const resolvedDataDir = resolveDataDir(dataDir);
   const resolvedCapabilityKeyProvider = capabilityKeyProvider || createOpaqueCapabilityKeyProvider({
@@ -264,15 +282,13 @@ export function createProcessIdentityService({
   }
 
   async function expectedClaimToken()  {
-    const direct = text(claimToken || process.env.MESHRIX_PROCESS_IDENTITY_CLAIM_TOKEN);
-    if (direct) {
-      return direct;
+    if (!claimSource.file) return claimSource.token || "";
+    try {
+      return text(await fs.promises.readFile(claimSource.file, "utf8"));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+      throw error;
     }
-    const filePath = text(claimTokenFile || process.env.MESHRIX_PROCESS_IDENTITY_CLAIM_TOKEN_FILE);
-    if (!filePath) {
-      return "";
-    }
-    return text(await fs.promises.readFile(filePath, "utf8"));
   }
 
   function findActiveClient({ clientId = "", packageId = "", processKeyId = "" }: Record<string, unknown> = {})  {

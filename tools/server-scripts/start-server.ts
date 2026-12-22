@@ -409,6 +409,13 @@ const withUi: any = optionFlag({
   env: "MESHRIX_SERVER_WITH_UI",
   fallback: false
 });
+const identity = runtimeConfigObject.runtime?.processIdentity;
+function claimFilePath(input: unknown): string {
+  if (typeof input !== "string" || !input.trim()) {
+    throw new TypeError("Invalid process identity claim file path.");
+  }
+  return path.resolve(runtimeConfig.dir, input);
+}
 const runtimeOptions: Record<string, any> = {
   profile: String(optionValue({
     args,
@@ -423,7 +430,6 @@ const runtimeOptions: Record<string, any> = {
     argKeys: ["edition"],
     config: runtimeConfigObject,
     configKeys: ["edition", "runtime.edition"],
-    env: "MESHRIX_EDITION",
     fallback: ""
   })).trim(),
   featureProfile: optionPath({
@@ -432,9 +438,18 @@ const runtimeOptions: Record<string, any> = {
     config: runtimeConfigObject,
     configKeys: ["featureProfile", "feature-profile", "runtime.featureProfile", "runtime.feature-profile"],
     configDir: runtimeConfig.dir,
-    env: "MESHRIX_FEATURE_PROFILE",
     fallback: ""
   }),
+  features: args.features ?? runtimeConfigObject.runtime?.features ?? runtimeConfigObject.features,
+  enableFeatures: runtimeConfigObject.runtime?.enableFeatures ?? runtimeConfigObject.enableFeatures,
+  disableFeatures: args["without-features"] ?? runtimeConfigObject.runtime?.disableFeatures ?? runtimeConfigObject.disableFeatures,
+  processIdentity: {
+    claimTokenFile: identity?.claimTokenFile === undefined ? undefined : claimFilePath(identity.claimTokenFile),
+    claimRef: identity?.claimRef === undefined ? undefined : {
+      kind: identity.claimRef?.kind,
+      path: claimFilePath(identity.claimRef?.path)
+    }
+  },
   allowPublicConsole: optionFlag({
     args,
     argKeys: ["allow-public-console", "allowPublicConsole"],
@@ -452,6 +467,8 @@ const runtimeOptions: Record<string, any> = {
   mountModules: {}
 };
 const discoveryOptions: Record<string, any> = {
+  ...(runtimeConfigObject.discovery?.checkInPolicy !== undefined
+    ? { checkInPolicy: runtimeConfigObject.discovery.checkInPolicy } : {}),
   serverId: String(optionValue({ args, argKeys: ["server-id", "serverId"], config: runtimeConfigObject, configKeys: ["discovery.serverId"], env: "MESHRIX_SERVER_ID", fallback: "" })).trim(),
   serverLabel: String(optionValue({ args, argKeys: ["server-label", "serverLabel"], config: runtimeConfigObject, configKeys: ["discovery.serverLabel"], env: "MESHRIX_SERVER_LABEL", fallback: "" })).trim(),
   bootstrapBaseUrl: String(optionValue({ args, argKeys: ["bootstrap-url", "bootstrapUrl"], config: runtimeConfigObject, configKeys: ["discovery.bootstrapBaseUrl", "discovery.bootstrapUrl"], env: "MESHRIX_BOOTSTRAP_URL", fallback: "" })).trim(),

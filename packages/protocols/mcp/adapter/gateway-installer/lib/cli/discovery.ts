@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 
 import { verifyMcpHandshakeSignature } from "../../mcp-identity.ts";
-import { deviceEnvironmentPort } from "./device-environment.ts";
 import {
   MCP_DISCOVER_METHOD,
   MCP_META_SERVER_INFO,
@@ -14,9 +13,6 @@ import {
 import {
   DEFAULT_SCAN_PORTS,
   DEFAULT_TOKEN_ENV,
-  MESHRIX_MCP_DISCOVERY_FILE_ENV,
-  MESHRIX_MCP_DISCOVERY_URL_ENV,
-  MESHRIX_MCP_URL_ENV,
   MCP_INTERFACE_VERSION,
   MCP_SERVER_NAME,
   MCP_STABLE_TOOL_NAME,
@@ -30,12 +26,20 @@ import {
 import { assertSafeEnvName, readStdin, uniqueValues } from "./connector-process.ts";
 import { fetchJson, isLoopbackHost } from "./http-json-client.ts";
 
-export function explicitBaseUrl(options: Record<string, any> = {}) : any {
-  const value: any = option(options, "url", process.env.MESHRIX_MCP_BASE_URL || "");
-  if (containsMxak1Credential(value)) {
+function checkedBaseUrl(input: unknown): string {
+  if (containsMxak1Credential(input)) {
     throw new Error("Raw API Keys are not accepted in URLs. Use --token-stdin or --token-env.");
   }
-  return normalizeBaseUrl(value);
+  const url = typeof input === "string" ? normalizeBaseUrl(input) : "";
+  const parsed = URL.parse(url);
+  if (!parsed || !/^https?:\/\//iu.test(url) || parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error("Invalid Meshrix.js MCP base URL.");
+  }
+  return url;
+}
+
+export function explicitBaseUrl(options: Record<string, any> = {}): string {
+  return Object.hasOwn(options, "url") ? checkedBaseUrl(options.url) : "";
 }
 
 export function baseUrlFromEndpoint(value?: any) : any {
@@ -68,7 +72,7 @@ export function baseUrlFromEndpoint(value?: any) : any {
 }
 
 export function parseScanPorts(options: Record<string, any> = {}) : any {
-  const raw: any = String(option(options, "scan-ports", process.env.MESHRIX_MCP_SCAN_PORTS || "")).trim();
+  const raw: any = String(option(options, "scan-ports", "")).trim();
   const values: any = raw
     ? raw.split(",").map((item?: any) : any => Number(item.trim()))
     : DEFAULT_SCAN_PORTS;
@@ -78,66 +82,45 @@ export function parseScanPorts(options: Record<string, any> = {}) : any {
     .map(Number);
 }
 
-export async function registryBaseUrls(options: Record<string, any> = {}) : Promise<any> {
-  const payload: any = await readJson(discoveryRegistryPath(options), null);
+export async function registryBaseUrls(options: Record<string, any> = {}): Promise<string[]> {
+  const payload = await readJson(discoveryRegistryPath(options), null);
+  const { activeName, profiles = {} } = payload?.serverConfig ?? {};
+  if (!profiles || typeof profiles !== "object" || Array.isArray(profiles) ||
+      (activeName !== undefined && typeof activeName !== "string")) {
+    throw new Error("Invalid Meshrix.js MCP server profile configuration.");
+  }
+  if (activeName) {
+    return [checkedBaseUrl(profiles[activeName]?.baseUrl)];
+  }
+
   const name = String(option(options, "server-name", MCP_SERVER_NAME));
-  const server: any = payload?.servers?.[name] || payload?.mcpServers?.[name] || {};
-  const profiles: any = (Object.values(payload?.serverConfig?.profiles || {}) as any[]);
-  const activeProfile: any = payload?.serverConfig?.activeName
-    ? payload?.serverConfig?.profiles?.[payload.serverConfig.activeName]
-    : null;
-  return uniqueValues([
-    activeProfile?.baseUrl,
-    baseUrlFromEndpoint(server.httpUrl),
-    baseUrlFromEndpoint(server.url),
-    baseUrlFromEndpoint(payload?.discovery?.preferredHttpDiscoveryUrl),
-    baseUrlFromEndpoint(payload?.discovery?.preferredApiDiscoveryUrl),
-    ...profiles.map((profile?: any) : any => profile?.baseUrl)
-  ]);
+  const server = payload?.servers?.[name] ?? payload?.mcpServers?.[name];
+  const endpoint = server
+    ? server.httpUrl ?? server.url
+    : payload?.discovery?.preferredHttpDiscoveryUrl ?? payload?.discovery?.preferredApiDiscoveryUrl;
+  if (server && !endpoint) throw new Error("Invalid Meshrix.js MCP server endpoint.");
+  if (endpoint !== undefined) {
+    return [baseUrlFromEndpoint(checkedBaseUrl(endpoint))];
+  }
+
+  const names = Object.keys(profiles);
+  if (names.length === 1) return [checkedBaseUrl(profiles[names[0]]?.baseUrl)];
+  if (names.length > 1) throw new Error("Select a Meshrix.js MCP profile with server-config --switch.");
+  if (Object.hasOwn(options, "discovery-file")) {
+    throw new Error("No Meshrix.js MCP server configured in the discovery file.");
+  }
+  return [];
 }
 
-export async function candidateBaseUrls(options: Record<string, any> = {}) : Promise<any> {
-  const explicit: any = explicitBaseUrl(options);
-  if (explicit) {
-    return [explicit];
-  }
-  const persistedEnvironment: Record<string, string> = await deviceEnvironmentPort.read();
-  const persistedDiscoveryFile: any = persistedEnvironment[MESHRIX_MCP_DISCOVERY_FILE_ENV] || "";
-  const persistedDiscoveryUrl: any = persistedEnvironment[MESHRIX_MCP_DISCOVERY_URL_ENV] || "";
-  const persistedMcpUrl: any = persistedEnvironment[MESHRIX_MCP_URL_ENV] || "";
-  const fileCandidates: any = uniqueValues([
-    discoveryRegistryPath(options),
-    persistedDiscoveryFile
-  ]);
-  const fromFiles: any[] = [];
-  for (const filePath of fileCandidates) {
-    const payload: any = await readJson(filePath, null);
-    const server: any = payload?.servers?.[MCP_SERVER_NAME] || payload?.mcpServers?.[MCP_SERVER_NAME] || {};
-    const profiles: any = (Object.values(payload?.serverConfig?.profiles || {}) as any[]);
-    const activeProfile: any = payload?.serverConfig?.activeName
-      ? payload?.serverConfig?.profiles?.[payload.serverConfig.activeName]
-      : null;
-    fromFiles.push(
-      activeProfile?.baseUrl,
-      baseUrlFromEndpoint(server.httpUrl),
-      baseUrlFromEndpoint(server.url),
-      baseUrlFromEndpoint(payload?.discovery?.preferredHttpDiscoveryUrl),
-      baseUrlFromEndpoint(payload?.discovery?.preferredApiDiscoveryUrl),
-      ...profiles.map((profile?: any) : any => profile?.baseUrl)
-    );
-  }
-  const scanned: any = parseScanPorts(options).flatMap((port?: any) : any => [
+export async function candidateBaseUrls(options: Record<string, any> = {}): Promise<string[]> {
+  const explicit = explicitBaseUrl(options);
+  if (explicit) return [explicit];
+  const configured = await registryBaseUrls(options);
+  if (configured.length || options["no-scan"]) return configured;
+  return parseScanPorts(options).flatMap((port: number) => [
     `http://127.0.0.1:${port}`,
     `http://localhost:${port}`
   ]);
-  return uniqueValues([
-    baseUrlFromEndpoint(process.env[MESHRIX_MCP_URL_ENV]),
-    baseUrlFromEndpoint(process.env[MESHRIX_MCP_DISCOVERY_URL_ENV]),
-    baseUrlFromEndpoint(persistedMcpUrl),
-    baseUrlFromEndpoint(persistedDiscoveryUrl),
-    ...fromFiles,
-    ...scanned
-  ]).map(normalizeBaseUrl);
 }
 
 export async function fetchMeshrixDiscovery(baseUrl?: any) : Promise<any> {

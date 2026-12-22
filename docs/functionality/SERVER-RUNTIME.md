@@ -23,6 +23,26 @@ and plugin controller path. Session, scope, route, enablement, and artifact
 generation are checked again for each call; the parent Console never imports
 plugin code.
 
+## Instance Configuration
+
+`meshrix-server --runtime-config <file>` resolves `runtime.featureProfile` and
+process identity file paths relative to the configuration file. An explicit
+edition, feature profile, or feature list selects the instance's feature
+settings without merging inherited lists. `runtime.features.enabled` and
+`runtime.features.disabled` supplement the selected edition and profile.
+An empty list makes no changes to the edition, but still blocks inherited
+feature lists. Required features cannot be disabled.
+
+`discovery.checkInPolicy` overrides the saved `discovery.json` policy.
+The default is `credential`; enabling `open` requires configuration.
+The process environment cannot override this policy.
+
+For loopback bootstrap, select one protected file using
+`runtime.processIdentity.claimTokenFile` or
+`runtime.processIdentity.claimRef` (`{"kind":"file","path":"<input-file>"}`).
+Do not put a token in the runtime JSON. A missing or empty selected file
+does not fall back to inherited credentials. Successful claims are single-use.
+
 ## Runtime Data
 
 Runtime data includes SQLite metadata, raw objects, job records, upload sessions, settings, audit records, metrics, and checkpoint state. Public responses use redaction for server absolute paths, local user identity, raw tokens, and private payloads.
